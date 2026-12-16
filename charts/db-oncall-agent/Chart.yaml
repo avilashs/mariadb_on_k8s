@@ -1,0 +1,6 @@
+apiVersion: v2
+name: db-oncall-agent
+description: "The database on-call triage agent (read-only): diagnoses pages of the MariaDB and PostgreSQL instances and posts a hypothesis with evidence"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

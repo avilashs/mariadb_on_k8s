@@ -127,6 +127,7 @@
       }
     },
     "queryOptimizer": {"type": "object"},
+    "oncallAgent": {"type": "object"},
     "monitoring": {
       "type": "object",
       "additionalProperties": false,

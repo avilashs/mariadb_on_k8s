@@ -12,3 +12,6 @@ access:
 queryOptimizer:
   enabled: true
   database: ledger
+# Diagnosed by the on-call triage agent: a read-only account (monitoring privileges, TLS, no data).
+oncallAgent:
+  enabled: true

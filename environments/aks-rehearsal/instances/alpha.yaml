@@ -5,8 +5,12 @@ size: small
 replicas: 2
 nodeClass: aks-pv2
 access:
+  allowedNamespaces: [ops-triage]
   databases:
     - name: orders
       owner: orders_app
 backup:
+  enabled: true
+# Diagnosed by the on-call triage agent: a read-only account (monitoring privileges, TLS, no data).
+oncallAgent:
   enabled: true

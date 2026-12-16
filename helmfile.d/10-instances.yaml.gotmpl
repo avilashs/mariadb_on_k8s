@@ -77,6 +77,16 @@ releases:
 {{- if and $qoOn (eq $qoDb "") }}
 {{- fail (printf "%s: queryOptimizer.enabled needs a database (queryOptimizer.database, or an entry in access.databases)" $file) }}
 {{- end }}
+{{- /* The on-call triage agent (charts/db-oncall-agent): opt-in per instance (oncallAgent.enabled). Its account is
+       read-only: server monitoring privileges and TLS, no data. PostgreSQL gets its role from the instance chart. */}}
+{{- $agentOn := index (index $inst "oncallAgent" | default dict) "enabled" | default false }}
+{{- $readers := list }}
+{{- if $qoOn }}
+{{- $readers = append $readers (dict "name" "qopt_reader" "secret" (printf "%s-qopt-credentials" $name) "databases" (list $qoDb)) }}
+{{- end }}
+{{- if $agentOn }}
+{{- $readers = append $readers (dict "name" "triage_agent" "secret" (printf "%s-triage-agent-credentials" $name) "databases" (list) "globalPrivileges" (list "REPLICA MONITOR" "PROCESS") "requireSSL" true "maxUserConnections" 4) }}
+{{- end }}
 {{- /* Every instance has the canary's database and user, whatever the file says (PLAN.md phase 6). */}}
 {{- $databases := concat $own (list (dict "name" "dbaas_canary" "owner" "canary")) }}
 {{- if eq $inst.engine "mariadb" }}
@@ -89,7 +99,7 @@ releases:
     needs:
       - db-{{ $name }}/{{ $name }}
     values:
-      - {{ dict "name" $name "stage" "users" "databases" $databases "maxUserConnections" (dig "access" "maxUserConnections" 100 $inst) "readers" (ternary (list (dict "name" "qopt_reader" "secret" (printf "%s-qopt-credentials" $name) "databases" (list $qoDb))) (list) $qoOn) | toJson }}
+      - {{ dict "name" $name "stage" "users" "databases" $databases "maxUserConnections" (dig "access" "maxUserConnections" 100 $inst) "readers" $readers | toJson }}
 
   - name: {{ $name }}-grants
     namespace: db-{{ $name }}
@@ -99,7 +109,7 @@ releases:
     needs:
       - db-{{ $name }}/{{ $name }}-users
     values:
-      - {{ dict "name" $name "stage" "grants" "databases" $databases "readers" (ternary (list (dict "name" "qopt_reader" "secret" (printf "%s-qopt-credentials" $name) "databases" (list $qoDb))) (list) $qoOn) | toJson }}
+      - {{ dict "name" $name "stage" "grants" "databases" $databases "readers" $readers | toJson }}
 {{- end }}
 
   # The canary measures the instance from a client's side (PLAN.md phase 6). It waits for

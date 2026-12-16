@@ -1,0 +1,47 @@
+# The on-call triage agent (charts/db-oncall-agent), one release for the whole cluster. It diagnoses the instances
+# whose file sets oncallAgent.enabled, and reads the state database from the instance named by
+# environments/$ENV/oncall-agent.yaml (stateInstance, default triage-state).
+#
+#   ENV=kind helmfile -f helmfile.d/20-oncall-agent.yaml.gotmpl sync
+#
+# Run through hack/oncall-agent-up.sh, which creates the Secrets first. The platform and the instances must exist.
+{{- $env := requiredEnv "ENV" }}
+{{- $platform := readFile (printf "../environments/%s/platform.yaml" $env) | fromYaml }}
+{{- $dir := env "INSTANCES_DIR" | default (printf "../environments/%s/instances" $env) }}
+{{- $overrides := dict }}
+{{- if (readDir (printf "../environments/%s" $env) | has (printf "../environments/%s/oncall-agent.yaml" $env)) }}
+{{- $overrides = readFile (printf "../environments/%s/oncall-agent.yaml" $env) | fromYaml | default dict }}
+{{- end }}
+{{- $stateInstance := index $overrides "stateInstance" | default "triage-state" }}
+
+helmDefaults:
+  kubeContext: {{ $platform.kubeContext | quote }}
+  wait: true
+  timeout: 600
+  historyMax: 5
+  createNamespace: false
+
+{{- $clusters := list }}
+{{- $namespaces := list }}
+{{- range $file := readDir $dir }}
+{{- if hasSuffix ".yaml" $file }}
+{{- $inst := readFile $file | fromYaml }}
+{{- $name := $inst.name }}
+{{- if (index (index $inst "oncallAgent" | default dict) "enabled" | default false) }}
+{{- if eq $inst.engine "mariadb" }}
+{{- $clusters = append $clusters (dict "name" $name "engine" "mysql" "namespace" (printf "db-%s" $name) "host" (printf "%s-primary.db-%s.svc" $name $name) "port" 3306 "selector" (printf "app.kubernetes.io/instance=%s" $name) "prometheusSelector" (printf "namespace=\"db-%s\"" $name)) }}
+{{- else }}
+{{- $db := index (index (index $inst "access" | default dict) "databases" | default (list (dict "name" "postgres")) | first) "name" }}
+{{- $clusters = append $clusters (dict "name" $name "engine" "postgresql" "namespace" (printf "db-%s" $name) "host" (printf "%s-rw.db-%s.svc" $name $name) "port" 5432 "database" $db "selector" (printf "cnpg.io/cluster=%s" $name) "prometheusSelector" (printf "namespace=\"db-%s\"" $name)) }}
+{{- end }}
+{{- $namespaces = append $namespaces (printf "db-%s" $name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+releases:
+  - name: db-oncall-agent
+    namespace: {{ env "ONCALL_AGENT_NAMESPACE" | default "ops-triage" }}
+    chart: ../charts/db-oncall-agent
+    values:
+      - {{ merge (dict "image" (env "ONCALL_AGENT_IMAGE" | default "dbaas/db-triage-agent:dev") "clusters" $clusters "readNamespaces" $namespaces "network" (dict "databaseNamespaces" (append $namespaces (printf "db-%s" $stateInstance)))) (omit (deepCopy $overrides) "stateInstance") (dict "imagePullSecrets" (dig "registry" "pullSecrets" (list) $platform)) | toJson }}

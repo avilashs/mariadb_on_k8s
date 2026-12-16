@@ -1,0 +1,120 @@
+{{- $f := .Values.foundry -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db-triage-agent
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app: db-triage-agent}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  template:
+    metadata:
+      labels:
+        app: db-triage-agent
+        {{- include "agent.labels" . | nindent 8 }}
+      annotations:
+        # A change of the inventory restarts the pods (the agent reads it once).
+        checksum/inventory: {{ include (print $.Template.BasePath "/inventory.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: db-triage-agent
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway,
+           labelSelector: {matchLabels: {app: db-triage-agent}}}
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: agent
+          image: {{ .Values.image | quote }}
+          args: ["serve", "--inventory", "/config/clusters.yaml", "--provider", {{ .Values.provider | quote }}]
+          ports: [{containerPort: 8080, name: http}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            - {name: TRIAGE_WORKERS, value: {{ .Values.workers | quote }}}
+            - {name: TRIAGE_VAR_DIR, value: /tmp/triage}
+            - {name: TRIAGE_AUTH_TOKENS_FILE, value: /auth/tokens.yaml}
+            - {name: TRIAGE_PROMETHEUS_URL, value: {{ .Values.prometheusUrl | quote }}}
+            {{- if .Values.lokiUrl }}
+            - {name: TRIAGE_LOKI_URL, value: {{ .Values.lokiUrl | quote }}}
+            {{- end }}
+            - {name: TRIAGE_MYSQL_USER, value: {{ .Values.mysqlUser | quote }}}
+            - {name: TRIAGE_PG_USER, value: {{ .Values.pgUser | quote }}}
+            - name: TRIAGE_STATE_URL
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.state }}, key: url}}
+            - name: TRIAGE_FEEDBACK_SECRET
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.feedback }}, key: secret}}
+            # Every database connection verifies the certificate chain, the host name and the validity period.
+            - {name: TRIAGE_MYSQL_SSL_CA, value: /etc/triage/ca/ca-bundle.pem}
+            - {name: TRIAGE_PG_SSLROOTCERT, value: /etc/triage/ca/ca-bundle.pem}
+            - {name: TRIAGE_STATE_SSLROOTCERT, value: /etc/triage/ca/ca-bundle.pem}
+            - {name: TRIAGE_HTTP_CA_BUNDLE, value: /etc/triage/ca/ca-bundle.pem}
+            - {name: TRIAGE_CERT_WARN_DAYS, value: "30"}
+            {{- if $f.openaiEndpoint }}
+            - {name: AZURE_OPENAI_ENDPOINT, value: {{ $f.openaiEndpoint | quote }}}
+            {{- end }}
+            {{- if $f.openaiDeployment }}
+            - {name: AZURE_OPENAI_DEPLOYMENT, value: {{ $f.openaiDeployment | quote }}}
+            {{- end }}
+            {{- if $f.claudeResource }}
+            - {name: ANTHROPIC_FOUNDRY_RESOURCE, value: {{ $f.claudeResource | quote }}}
+            {{- end }}
+            {{- if $f.claudeDeployment }}
+            - {name: FOUNDRY_CLAUDE_DEPLOYMENT, value: {{ $f.claudeDeployment | quote }}}
+            {{- end }}
+            - {name: FOUNDRY_USE_ENTRA_ID, value: {{ $f.useEntraId | quote }}}
+          envFrom:
+            - secretRef: {name: {{ .Values.secrets.credentials }}}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: auth, mountPath: /auth, readOnly: true}
+            - {name: ca, mountPath: /etc/triage/ca, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}   # fails when the state database is unreachable
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: {name: db-triage-agent-config}
+        - name: auth
+          secret: {secretName: {{ .Values.secrets.tokens }}}
+        - name: ca
+          secret: {secretName: {{ .Values.secrets.ca }}}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: db-triage-agent
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: db-triage-agent}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db-triage-agent
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+spec:
+  selector: {app: db-triage-agent}
+  ports: [{name: http, port: 80, targetPort: http}]

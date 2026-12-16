@@ -1,0 +1,11 @@
+# The state database of the on-call triage agent (audit trail, kill switch, incidents, job queue): a small
+# PostgreSQL instance of its own, never one of the databases the agent diagnoses.
+name: triage-state
+engine: postgres
+size: small
+replicas: 1
+nodeClass: kind-pv2
+access:
+  databases:
+    - name: triage_state
+      owner: triage_state

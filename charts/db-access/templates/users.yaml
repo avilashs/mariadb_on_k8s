@@ -58,6 +58,10 @@ spec:
   passwordSecretKeyRef:
     name: {{ required "a reader needs a secret" .secret }}
     key: password
-  maxUserConnections: 5
+  maxUserConnections: {{ .maxUserConnections | default 5 }}
+  {{- if .requireSSL }}
+  require:
+    ssl: true
+  {{- end }}
 {{- end }}
 {{- end }}

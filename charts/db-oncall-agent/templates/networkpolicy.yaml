@@ -1,0 +1,43 @@
+# Default deny, then only what the agent needs (docs/security-review.md SR-16 of the agent).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-triage-agent
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {app: db-triage-agent}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Alertmanager (webhook) and Prometheus (/metrics) in the monitoring namespace.
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Values.network.monitoringNamespace }}}}
+      ports: [{protocol: TCP, port: 8080}]
+  egress:
+    - to:  # DNS
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to:  # the Kubernetes API (pod_status)
+        - ipBlock: {cidr: 0.0.0.0/0}
+      ports:
+        {{- range .Values.network.apiServerPorts }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    - to:  # Prometheus and Loki
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Values.network.monitoringNamespace }}}}
+      ports: [{protocol: TCP, port: 9090}, {protocol: TCP, port: 3100}]
+    {{- if .Values.network.databaseNamespaces }}
+    - to:  # the databases and the state database
+        {{- range .Values.network.databaseNamespaces }}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ . }}}}
+        {{- end }}
+      ports: [{protocol: TCP, port: 3306}, {protocol: TCP, port: 5432}]
+    {{- end }}
+    {{- if .Values.network.modelEgressCidrs }}
+    - to:  # the model (Azure AI Foundry)
+        {{- range .Values.network.modelEgressCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+      ports: [{protocol: TCP, port: 443}]
+    {{- end }}

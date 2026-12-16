@@ -1,0 +1,22 @@
+{{- /* The inventory of the diagnosed clusters, in the format of the agent's clusters.yaml. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-triage-agent-config
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "agent.labels" . | nindent 4 }}
+data:
+  clusters.yaml: |
+    clusters:
+    {{- range .Values.clusters }}
+      {{ .name }}:
+        engine: {{ .engine }}
+        platform: aks
+        hosts: [{{ printf "%s:%v" .host (.port | default (ternary 5432 3306 (eq .engine "postgresql"))) | quote }}]
+        {{- if .database }}
+        database: {{ .database }}
+        {{- end }}
+        k8s_namespace: {{ .namespace }}
+        k8s_selector: {{ .selector | quote }}
+        prometheus_selector: {{ .prometheusSelector | quote }}
+    {{- end }}

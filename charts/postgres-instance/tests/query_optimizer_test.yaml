@@ -61,3 +61,27 @@ tests:
     asserts:
       - notExists:
           path: spec.extensions
+
+  - it: adds the triage agent's monitoring role only when asked
+    template: templates/cluster.yaml
+    asserts:
+      - notContains:
+          path: spec.managed.roles
+          content:
+            name: triage_agent
+          any: true
+  - it: gives the triage agent pg_monitor and nothing on the data
+    template: templates/cluster.yaml
+    set:
+      oncallAgent.enabled: true
+    asserts:
+      - contains:
+          path: spec.managed.roles
+          content:
+            name: triage_agent
+            ensure: present
+            login: true
+            connectionLimit: 4
+            inRoles: [pg_monitor]
+            passwordSecret:
+              name: ledger-triage-agent-credentials

@@ -1,0 +1,36 @@
+# Alertmanager routes the platform's critical alerts to the on-call triage agent too (continue: true, so the
+# normal receivers still get them). Used when environments/$ENV/platform.yaml has oncallAgent.enabled. The bearer
+# token is the Secret monitoring/db-triage-agent-webhook-token (hack/platform-up.sh), mounted into Alertmanager.
+alertmanager:
+  alertmanagerSpec:
+    secrets:
+      - db-triage-agent-webhook-token
+  config:
+    route:
+      receiver: "null"
+      group_by: [namespace, alertname]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname = "Watchdog"
+        - receiver: db-triage-agent
+          matchers:
+            - alertname =~ "MariaDB.*|Db.*|DrainGuard.*"
+            - severity = "critical"
+          group_by: [namespace]
+          group_wait: 10s
+          continue: true
+    receivers:
+      - name: "null"
+      - name: db-triage-agent
+        webhook_configs:
+          - url: http://db-triage-agent.ops-triage.svc/webhook/alertmanager
+            send_resolved: false
+            http_config:
+              authorization:
+                type: Bearer
+                credentials_file: /etc/alertmanager/secrets/db-triage-agent-webhook-token/token
+    inhibit_rules: []

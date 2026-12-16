@@ -1,0 +1,5 @@
+# Values of the on-call triage agent release (charts/db-oncall-agent) for this environment.
+stateInstance: triage-state
+# scripted = the offline stand-in for a model (no Azure account needed); foundry-openai or foundry-claude call a model
+# deployed in an Azure AI Foundry resource (set the foundry block and put the key in the credentials Secret).
+provider: scripted

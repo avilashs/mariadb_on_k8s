@@ -1,0 +1,56 @@
+# The on-call triage agent (https://github.com/avilashs/db_oncall_agent) on the database platform. It only reads:
+# a read-only account per engine, pod and event reads through RBAC, and no write path. Two replicas share one
+# PostgreSQL state database (a platform instance).
+
+image: dbaas/db-triage-agent:dev
+imagePullSecrets: []
+replicas: 2
+workers: 2
+
+# Model provider: scripted = offline, no model (the floor the models must beat); foundry-openai | foundry-claude need
+# the settings below and keys in the credentials Secret (AZURE_OPENAI_API_KEY / ANTHROPIC_FOUNDRY_API_KEY).
+provider: scripted
+foundry:
+  openaiEndpoint: ""
+  openaiDeployment: ""
+  claudeResource: ""
+  claudeDeployment: ""
+  useEntraId: false
+
+# The databases the agent may diagnose. One entry per instance (the helmfile fills it from the instance files).
+#   name, engine (mysql = MariaDB and MySQL, postgresql), namespace, host, port, database (PostgreSQL),
+#   selector (pod label selector), prometheusSelector
+clusters: []
+
+prometheusUrl: "http://kube-prometheus-stack-prometheus.monitoring:9090"
+lokiUrl: ""
+
+# Secrets that exist beforehand (hack/oncall-agent-secrets.sh creates them; nothing secret is in the chart).
+secrets:
+  state: db-triage-agent-state            # key: url (the state database, https verified by the CA bundle)
+  tokens: db-triage-agent-tokens          # key: tokens.yaml (SHA-256 hashes of the machine tokens)
+  feedback: db-triage-agent-feedback      # key: secret
+  credentials: db-triage-agent-db-credentials   # TRIAGE_MYSQL_PASSWORD, TRIAGE_PG_PASSWORD, model keys, Teams webhook
+  ca: db-triage-agent-ca                  # key: ca-bundle.pem (the CAs of the instances and the state database)
+mysqlUser: triage_agent
+pgUser: triage_agent
+
+# Namespaces whose pods, logs and events the agent may read (a RoleBinding in each), and the namespaces whose
+# network policy must admit it is set on the instances (access.allowedNamespaces), not here.
+readNamespaces: []
+
+# Egress. DNS is always allowed. The API server's address differs per cluster, so its port is open to any address.
+network:
+  apiServerPorts: [443, 6443]
+  monitoringNamespace: monitoring
+  # Namespaces of the databases and of the state database.
+  databaseNamespaces: []
+  # Where the model is: Azure (Foundry) over 443. Empty = no egress except the cluster.
+  modelEgressCidrs: []
+
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {cpu: "1", memory: 1Gi}
+
+nodeSelector: {}
+tolerations: []

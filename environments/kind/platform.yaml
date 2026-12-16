@@ -80,3 +80,8 @@ namespaces:
     warn: privileged
   mariadb-system:
     enforce: baseline
+
+# The on-call triage agent (charts/db-oncall-agent): Alertmanager sends critical database alerts to it.
+# Install with hack/oncall-agent-up.sh after the instances. Instances opt in with oncallAgent.enabled.
+oncallAgent:
+  enabled: true

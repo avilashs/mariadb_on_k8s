@@ -49,6 +49,9 @@ for file in "${instances_dir}"/*.yaml; do
   fi
 done
 
+# The on-call triage agent's read-only accounts (instances with oncallAgent.enabled).
+"${ROOT}/scripts/ensure-oncall-agent-secrets.sh" "${context}" "${instances_dir}"
+
 # Instances with backups need the object store credentials in their namespace.
 for file in "${instances_dir}"/*.yaml; do
   [[ -e "${file}" ]] || continue

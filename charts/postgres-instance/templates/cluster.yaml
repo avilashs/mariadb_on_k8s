@@ -131,6 +131,17 @@ spec:
         passwordSecret:
           name: {{ $name }}-{{ .owner | replace "_" "-" }}-credentials
       {{- end }}
+      {{- if (.Values.oncallAgent | default dict).enabled }}
+      # The on-call triage agent's account: the statistics views through pg_monitor, no data and no write grants.
+      - name: triage_agent
+        ensure: present
+        login: true
+        connectionLimit: 4
+        inRoles:
+          - pg_monitor
+        passwordSecret:
+          name: {{ $name }}-triage-agent-credentials
+      {{- end }}
       {{- if (.Values.queryOptimizer | default dict).enabled }}
       # The query optimizer's reader: it can read statistics, plans and data, and cannot change anything.
       - name: qopt_reader

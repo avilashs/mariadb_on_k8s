@@ -85,3 +85,12 @@ queryOptimizer:
   repository: https://github.com/avilashs/query_optimizer
   commit: 8f5454d9327188e109cf8ee74a857f7582614ab0
   python: "3.12"                  # the base image's Python, which the wheels are fetched for
+
+# The database on-call triage agent (https://github.com/avilashs/db_oncall_agent), an optional read-only add-on
+# that diagnoses pages. Built from this commit by hack/build-oncall-agent.sh (branch mariadb-support until it is
+# merged: MariaDB tools, runbooks for this platform's alerts, alert resolution by namespace).
+oncallAgent:
+  repository: https://github.com/avilashs/db_oncall_agent
+  commit: 3fb7e6e855a8ab1f1961b68c77d9ff29c042d5e9
+  python: "3.12"                  # the base image's Python, which the wheels are fetched for
+

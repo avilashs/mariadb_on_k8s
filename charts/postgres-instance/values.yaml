@@ -41,3 +41,7 @@ deletionProtection: true
 # by the helmfile.
 queryOptimizer:
   enabled: false
+
+# The on-call triage agent (charts/db-oncall-agent): adds its read-only role triage_agent (pg_monitor).
+oncallAgent:
+  enabled: false

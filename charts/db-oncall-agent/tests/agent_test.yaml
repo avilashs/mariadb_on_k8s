@@ -1,0 +1,156 @@
+suite: on-call triage agent
+templates:
+  - templates/inventory.yaml
+  - templates/rbac.yaml
+  - templates/deployment.yaml
+  - templates/networkpolicy.yaml
+release:
+  namespace: ops-triage
+values:
+  - ../ci/default.yaml
+tests:
+  - it: lists each database with its engine, host, namespace and pod selector
+    template: templates/inventory.yaml
+    asserts:
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: 'hosts: \["alpha-primary.db-alpha.svc:3306"\]'
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: 'engine: postgresql'
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: 'database: ledger'
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: 'k8s_namespace: db-alpha'
+  - it: defaults the port by engine
+    template: templates/inventory.yaml
+    set:
+      clusters:
+        - {name: a, engine: mysql, namespace: db-a, host: h, selector: "x=y", prometheusSelector: 'namespace="db-a"'}
+        - {name: b, engine: postgresql, namespace: db-b, host: h, database: d, selector: "x=y", prometheusSelector: 'namespace="db-b"'}
+    asserts:
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: '"h:3306"'
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: '"h:5432"'
+  - it: reads pods, logs and events and nothing else, in the listed namespaces only
+    template: templates/rbac.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - equal:
+          path: rules[0].resources
+          value: ["pods", "pods/log", "events"]
+      - equal:
+          path: rules[0].verbs
+          value: ["get", "list", "watch"]
+      - lengthEqual:
+          path: rules
+          count: 1
+  - it: binds the role once per read namespace
+    template: templates/rbac.yaml
+    asserts:
+      - isKind:
+          of: RoleBinding
+        documentIndex: 2
+      - equal:
+          path: metadata.namespace
+          value: db-alpha
+        documentIndex: 2
+      - equal:
+          path: metadata.namespace
+          value: db-ledger
+        documentIndex: 3
+  - it: runs two replicas as a non-root user with a read-only root filesystem
+    template: templates/deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["serve", "--inventory", "/config/clusters.yaml", "--provider", "scripted"]
+  - it: verifies every database certificate against the mounted CA bundle
+    template: templates/deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: TRIAGE_MYSQL_SSL_CA, value: /etc/triage/ca/ca-bundle.pem}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: TRIAGE_PG_SSLROOTCERT, value: /etc/triage/ca/ca-bundle.pem}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: TRIAGE_STATE_SSLROOTCERT, value: /etc/triage/ca/ca-bundle.pem}
+  - it: reads the secrets by name and never carries a value
+    template: templates/deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[1].secret.secretName
+          value: db-triage-agent-tokens
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].secretRef.name
+          value: db-triage-agent-db-credentials
+  - it: passes the model settings only when they are set
+    template: templates/deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      provider: foundry-openai
+      foundry:
+        openaiEndpoint: https://x.openai.azure.com/
+        openaiDeployment: gpt-4.1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AZURE_OPENAI_ENDPOINT, value: "https://x.openai.azure.com/"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: AZURE_OPENAI_DEPLOYMENT, value: gpt-4.1}
+      - equal:
+          path: spec.template.spec.containers[0].args[4]
+          value: foundry-openai
+  - it: admits only the monitoring namespace and reaches only the cluster, the databases and Prometheus
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: monitoring
+      - equal:
+          path: spec.egress[3].to[1].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: db-ledger
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+  - it: opens egress to the model only when its address range is given
+    template: templates/networkpolicy.yaml
+    set:
+      network.modelEgressCidrs: ["20.0.0.0/8"]
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 5
+      - equal:
+          path: spec.egress[4].to[0].ipBlock.cidr
+          value: "20.0.0.0/8"

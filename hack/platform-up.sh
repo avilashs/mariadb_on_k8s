@@ -43,6 +43,21 @@ ensure_grafana_admin_secret() {
     --from-literal=admin-password="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | cut -c1-32)" >/dev/null
 }
 
+# ensure_oncall_webhook_token: when the on-call triage agent is part of the platform (oncallAgent.enabled), Alertmanager
+# posts pages to it with a machine token. It is created once and kept; hack/oncall-agent-up.sh stores its hash.
+ensure_oncall_webhook_token() {
+  local name="db-triage-agent-webhook-token"
+  if [[ "$(yq -r '.oncallAgent.enabled // false' "${platform_file}")" != "true" || "$(yq -r '.monitoring.install' "${platform_file}")" != "true" ]]; then
+    return 0
+  fi
+  if kubectl --context "${context}" -n monitoring get secret "${name}" >/dev/null 2>&1; then
+    return 0
+  fi
+  log "creating ${name} (generated once)"
+  kubectl --context "${context}" -n monitoring create secret generic "${name}" \
+    --from-literal=token="tra_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')" >/dev/null
+}
+
 # HELM_EXTRA_ARGS: extra helm flags for every release, e.g. --force-conflicts after another
 # controller (the AKS admissions enforcer) took ownership of a field the chart also sets.
 helmfile_sync() {
@@ -53,6 +68,7 @@ log "syncing the platform base for ENV=${ENV} into context ${context}"
 helmfile_sync --selector name=db-platform-base
 # The base creates the monitoring namespace, which must exist before its secret.
 ensure_grafana_admin_secret
+ensure_oncall_webhook_token
 log "syncing the rest of the platform for ENV=${ENV}"
 helmfile_sync
 log "platform for ENV=${ENV} is in place"

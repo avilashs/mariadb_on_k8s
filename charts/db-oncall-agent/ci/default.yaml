@@ -1,0 +1,6 @@
+clusters:
+  - {name: alpha, engine: mysql, namespace: db-alpha, host: alpha-primary.db-alpha.svc, port: 3306, selector: "app.kubernetes.io/instance=alpha", prometheusSelector: 'namespace="db-alpha"'}
+  - {name: ledger, engine: postgresql, namespace: db-ledger, host: ledger-rw.db-ledger.svc, port: 5432, database: ledger, selector: "cnpg.io/cluster=ledger", prometheusSelector: 'namespace="db-ledger"'}
+readNamespaces: [db-alpha, db-ledger]
+network:
+  databaseNamespaces: [db-alpha, db-ledger, db-triage-state]

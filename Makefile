@@ -195,6 +195,14 @@ images: ## Build the db-canary and drain-guard images and load them into the kin
 instances-up: schemas ## Sync every instance file of ENV (idempotent; deleting a file does not delete the instance)
 	@ENV=$(ENV) $(ROOT)/hack/instances-up.sh
 
+.PHONY: oncall-agent-image
+oncall-agent-image: ## Build the on-call triage agent image (offline, from the commit pinned in versions.yaml)
+	@$(ROOT)/hack/build-oncall-agent.sh
+
+.PHONY: oncall-agent-up
+oncall-agent-up: ## Install the on-call triage agent for ENV (after the platform and the instances)
+	@ENV=$(ENV) $(ROOT)/hack/oncall-agent-up.sh
+
 .PHONY: instance-new
 instance-new: ## Scaffold and validate an instance: NAME=<name> ENGINE=mariadb SIZE=<small|medium|large> NODE_CLASS=<class>
 	@ENV=$(ENV) $(ROOT)/scripts/instance-new.sh "$(NAME)" "$(ENGINE)" "$(SIZE)" "$(NODE_CLASS)"

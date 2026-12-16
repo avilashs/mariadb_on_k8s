@@ -87,3 +87,57 @@ tests:
     asserts:
       - hasDocuments:
           count: 1
+
+  - it: gives a monitoring reader server-wide privileges, TLS and no database access
+    template: templates/grants.yaml
+    set:
+      databases: []
+      readers:
+        - name: triage_agent
+          secret: triage-agent-credentials
+          databases: []
+          globalPrivileges: [REPLICA MONITOR, PROCESS]
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.privileges
+          value: [REPLICA MONITOR, PROCESS]
+        documentIndex: 1
+      - equal:
+          path: spec.database
+          value: "*"
+        documentIndex: 1
+
+  - it: refuses a global privilege that is not a monitoring privilege
+    template: templates/grants.yaml
+    set:
+      databases: []
+      readers:
+        - name: triage_agent
+          secret: triage-agent-credentials
+          databases: []
+          globalPrivileges: [SUPER]
+    asserts:
+      - failedTemplate: {}
+
+  - it: requires TLS for a reader that asks for it
+    template: templates/users.yaml
+    set:
+      stage: users
+      databases: []
+      readers:
+        - name: triage_agent
+          secret: triage-agent-credentials
+          databases: []
+          requireSSL: true
+          maxUserConnections: 4
+    asserts:
+      - equal:
+          path: spec.require.ssl
+          value: true
+        documentIndex: 0
+      - equal:
+          path: spec.maxUserConnections
+          value: 4
+        documentIndex: 0

@@ -8,3 +8,6 @@ access:
   databases:
     - name: ledger
       owner: ledger_app
+# Diagnosed by the on-call triage agent: a read-only account (monitoring privileges, TLS, no data).
+oncallAgent:
+  enabled: true

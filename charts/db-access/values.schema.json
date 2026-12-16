@@ -29,7 +29,10 @@
         "properties": {
           "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$"},
           "secret": {"type": "string", "minLength": 1},
-          "databases": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$"}}
+          "databases": {"type": "array", "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,30}$"}},
+          "globalPrivileges": {"type": "array", "items": {"enum": ["REPLICA MONITOR", "PROCESS"]}},
+          "requireSSL": {"type": "boolean"},
+          "maxUserConnections": {"type": "integer", "minimum": 1, "maximum": 50}
         }
       }
     }

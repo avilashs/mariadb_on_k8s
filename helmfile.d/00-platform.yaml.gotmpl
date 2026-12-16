@@ -69,6 +69,10 @@ releases:
     values:
       - values/kube-prometheus-stack.yaml
       - ../environments/{{ $env }}/kube-prometheus-stack.yaml
+{{- if eq (dig "oncallAgent" "enabled" false $platform) true }}
+      # Pages go to the on-call triage agent as well (charts/db-oncall-agent).
+      - values/oncall-alertmanager.yaml
+{{- end }}
 {{- end }}
 
 {{- if eq (dig "testObjectStore" "install" false $platform) true }}
