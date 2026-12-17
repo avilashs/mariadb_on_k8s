@@ -1,0 +1,270 @@
+{
+ "uid": "clicklens-kafka",
+ "title": "Kafka via ClickLens",
+ "tags": [
+  "clicklens",
+  "kafka"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 2,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "panels": [
+  {
+   "id": 1,
+   "title": "Records stored (selected range)",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT count() AS records FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test'"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 2,
+   "title": "Errors (selected range)",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT count() AS errors FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' AND SeverityText='error'"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "red"
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 3,
+   "title": "Records by severity",
+   "type": "piechart",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT SeverityText AS severity, count() AS records FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' GROUP BY severity"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 4,
+   "title": "Records by service",
+   "type": "bargauge",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT ServiceName AS service, count() AS records FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' GROUP BY service ORDER BY service"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 5,
+   "title": "Records per 10 s by service (Kafka to ClickLens)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT $__timeInterval(Timestamp) AS time, ServiceName AS service, count() AS records FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' GROUP BY time, service ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Errors per 10 s by service",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT $__timeInterval(Timestamp) AS time, ServiceName AS service, count() AS errors FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' AND SeverityText='error' GROUP BY time, service ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "Latest log lines",
+   "type": "logs",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "logs",
+     "format": 2,
+     "rawSql": "SELECT Timestamp AS timestamp, Body AS body, SeverityText AS level, ServiceName AS service FROM default.otel_logs_all WHERE $__timeFilter(Timestamp) AND ResourceAttributes['deployment.environment']='streamcell-test' ORDER BY Timestamp DESC LIMIT 200"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  }
+ ]
+}

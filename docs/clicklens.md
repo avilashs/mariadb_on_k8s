@@ -40,3 +40,6 @@ This is a rehearsal size: a node loss loses ingestion until it returns.
   deployment, so a Helm upgrade of kube-prometheus-stack removes it unless the value is added there) connects as the tenant's ClickHouse user
   `clicklens_default`, from Secret `grafana-ds-clicklens`.
 - Manifests: `environments/aks-rehearsal/clicklens/public-uis.yaml`.
+- Grafana dashboard `Kafka via ClickLens` (folder ClickLens, uid `clicklens-kafka`): records by service and severity, errors over time, latest log lines,
+  all for `deployment.environment = streamcell-test`. Source: `environments/aks-rehearsal/clicklens/grafana/kafka-clicklens.json`, loaded from ConfigMap
+  `clicklens-dashboard-kafka` (label `grafana_dashboard=1`). The datasource alone shows nothing until a dashboard or Explore query uses it.
