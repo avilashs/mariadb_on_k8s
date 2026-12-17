@@ -1,0 +1,49 @@
+# OpenTelemetry Collector for the streamcell-aks cluster: reads Kafka, forwards OTLP to the ClickLens gateway through the
+# private endpoint (10.224.0.10 in the streamcell VNet). Fill the three KAFKA_* values first.
+#
+# Create the token secret (value never goes in a file):
+#   TOKEN=$(kubectl --context dbaas-aks -n clicklens get secret clicklens-tokens -o jsonpath='{.data.CLICKLENS_TOKEN_DEFAULT}' | base64 -d)
+#   kubectl --context <streamcell> create ns clicklens-forwarder
+#   kubectl --context <streamcell> -n clicklens-forwarder create secret generic clicklens-token --from-literal=token="$TOKEN"
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kafka-collector, namespace: clicklens-forwarder}
+data:
+  config.yaml: |
+    receivers:
+      kafka:
+        brokers: ["KAFKA_BOOTSTRAP:9092"]        # e.g. my-kafka-bootstrap.kafka.svc:9092
+        topic: KAFKA_TOPIC                        # logs; add a second receiver per signal if needed
+        encoding: otlp_json                       # or otlp_proto, or raw / text for plain log lines
+        group_id: clicklens-forwarder
+        # auth: {sasl: {mechanism: SCRAM-SHA-512, username: ..., password: ${env:KAFKA_PASSWORD}}}
+    processors:
+      batch: {timeout: 5s}
+    exporters:
+      otlphttp:
+        endpoint: http://10.224.0.10:4318
+        headers: {Authorization: "Bearer ${env:CLICKLENS_TOKEN}"}
+        retry_on_failure: {enabled: true}
+    service:
+      pipelines:
+        logs: {receivers: [kafka], processors: [batch], exporters: [otlphttp]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kafka-collector, namespace: clicklens-forwarder}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kafka-collector}}
+  template:
+    metadata: {labels: {app: kafka-collector}}
+    spec:
+      containers:
+      - name: otelcol
+        image: otel/opentelemetry-collector-contrib:0.145.0
+        args: ["--config=/etc/otelcol/config.yaml"]
+        env:
+        - name: CLICKLENS_TOKEN
+          valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+        volumeMounts: [{name: cfg, mountPath: /etc/otelcol}]
+      volumes: [{name: cfg, configMap: {name: kafka-collector}}]

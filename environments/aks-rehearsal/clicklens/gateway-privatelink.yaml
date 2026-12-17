@@ -1,0 +1,22 @@
+# Internal load balancer + Private Link Service in front of the ClickLens gateway (OTLP only).
+# Applied with: kubectl -n clicklens apply -f this file. The subscription id below is a placeholder to fill in.
+apiVersion: v1
+kind: Service
+metadata:
+  name: clicklens-gateway-pls
+  namespace: clicklens
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-pls-create: "true"
+    service.beta.kubernetes.io/azure-pls-name: clicklens-gateway-pls
+    service.beta.kubernetes.io/azure-pls-ip-configuration-subnet: aks-subnet
+    service.beta.kubernetes.io/azure-pls-ip-configuration-ip-address-count: "1"
+    service.beta.kubernetes.io/azure-pls-visibility: "<SUBSCRIPTION_ID>"
+    service.beta.kubernetes.io/azure-pls-auto-approval: "<SUBSCRIPTION_ID>"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Cluster
+  selector: {app.kubernetes.io/component: gateway, app.kubernetes.io/name: clicklens}
+  ports:
+  - {name: otlp-http, port: 4318, targetPort: 4318}
+  - {name: otlp-grpc, port: 4317, targetPort: 4317}
