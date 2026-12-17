@@ -26,5 +26,5 @@ This is a rehearsal size: a node loss loses ingestion until it returns.
 
 - Sending data before the three Kafka topics exist makes the gateway retry; the first test record arrived late for that reason. In this
   run the topics were missing after a reinstall and were recreated from the Helm manifest.
-- Kafka on `streamcell-aks` (eastus2, same 10.224.0.0/12 range, so no peering): private endpoint `clicklens-gateway-pe` there reaches the gateway through Private Link Service `clicklens-gateway-pls`. Collector manifest in `environments/aks-rehearsal/clicklens/streamcell/`; not yet run from that side.
+- Kafka on `streamcell-aks` (eastus2, same 10.224.0.0/12 range, so no peering): private endpoint `clicklens-gateway-pe` there reaches the gateway through Private Link Service `clicklens-gateway-pls`. Collector manifest in `environments/aks-rehearsal/clicklens/streamcell/`. Deployed in `kc-aks00001` (the broker NetworkPolicies only admit that namespace), reading topic `tiered` as KafkaUser `clicklens-forwarder` over mutual TLS; it joined the group and holds all three partitions. The topic has had no new writes, so no Kafka record has been forwarded yet.
 - Not yet wired: catalog `options.observe`, a ClickLens source for the catalog's database instances, ClickHouse inventory for the agent.

@@ -1,22 +1,24 @@
 # OpenTelemetry Collector for the streamcell-aks cluster: reads Kafka, forwards OTLP to the ClickLens gateway through the
-# private endpoint (10.224.0.10 in the streamcell VNet). Fill the three KAFKA_* values first.
+# private endpoint (10.224.0.10 in the streamcell VNet). Reads topic `tiered` (OTLP JSON) of the Strimzi cluster kc-aks00001.
 #
 # Create the token secret (value never goes in a file):
 #   TOKEN=$(kubectl --context dbaas-aks -n clicklens get secret clicklens-tokens -o jsonpath='{.data.CLICKLENS_TOKEN_DEFAULT}' | base64 -d)
-#   kubectl --context <streamcell> create ns clicklens-forwarder
-#   kubectl --context <streamcell> -n clicklens-forwarder create secret generic clicklens-token --from-literal=token="$TOKEN"
+#   kubectl --context <streamcell> -n kc-aks00001 create secret generic clicklens-token --from-literal=token="$TOKEN"
 apiVersion: v1
 kind: ConfigMap
-metadata: {name: kafka-collector, namespace: clicklens-forwarder}
+metadata: {name: kafka-collector, namespace: kc-aks00001}
 data:
   config.yaml: |
     receivers:
       kafka:
-        brokers: ["KAFKA_BOOTSTRAP:9092"]        # e.g. my-kafka-bootstrap.kafka.svc:9092
-        topic: KAFKA_TOPIC                        # logs; add a second receiver per signal if needed
-        encoding: otlp_json                       # or otlp_proto, or raw / text for plain log lines
+        brokers: ["kc-aks00001-kafka-bootstrap.kc-aks00001.svc:9093"]
         group_id: clicklens-forwarder
-        # auth: {sasl: {mechanism: SCRAM-SHA-512, username: ..., password: ${env:KAFKA_PASSWORD}}}
+        initial_offset: latest
+        logs: {topic: tiered, encoding: otlp_json}
+        tls:                                      # mutual TLS as KafkaUser clicklens-forwarder (read on topic "tiered" only)
+          ca_file: /kafka/ca/ca.crt
+          cert_file: /kafka/client/user.crt
+          key_file: /kafka/client/user.key
     processors:
       batch: {timeout: 5s}
     exporters:
@@ -30,7 +32,7 @@ data:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: kafka-collector, namespace: clicklens-forwarder}
+metadata: {name: kafka-collector, namespace: kc-aks00001}
 spec:
   replicas: 1
   selector: {matchLabels: {app: kafka-collector}}
@@ -45,5 +47,12 @@ spec:
         - name: CLICKLENS_TOKEN
           valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
         resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
-        volumeMounts: [{name: cfg, mountPath: /etc/otelcol}]
-      volumes: [{name: cfg, configMap: {name: kafka-collector}}]
+        volumeMounts:
+        - {name: cfg, mountPath: /etc/otelcol}
+        - {name: ca, mountPath: /kafka/ca}
+        - {name: client, mountPath: /kafka/client}
+      volumes:
+      - {name: cfg, configMap: {name: kafka-collector}}
+      - {name: ca, secret: {secretName: kc-aks00001-cluster-ca-cert}}
+      - {name: client, secret: {secretName: clicklens-forwarder}}
+# Runs in kc-aks00001 because the broker NetworkPolicies only admit that namespace. It mounts the KafkaUser secret and the cluster CA directly.
