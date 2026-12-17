@@ -1,0 +1,19 @@
+# Public (source-restricted) endpoints for Grafana and HyperDX, plus the ClickLens datasource. Replace the source range with your IP.
+# After applying, set FRONTEND_URL in clickstack-config to http://<hyperdx-public IP>:3000 and restart clickstack-app.
+apiVersion: v1
+kind: Service
+metadata: {name: grafana-public, namespace: monitoring}
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges: ["<YOUR_IP>/32"]
+  selector: {app.kubernetes.io/name: grafana, app.kubernetes.io/instance: kube-prometheus-stack}
+  ports: [{name: http, port: 80, targetPort: 3000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hyperdx-public, namespace: clickstack}
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges: ["<YOUR_IP>/32"]
+  selector: {app: clickstack, app.kubernetes.io/instance: clickstack, app.kubernetes.io/name: clickstack}
+  ports: [{name: http, port: 3000, targetPort: 3000}]
