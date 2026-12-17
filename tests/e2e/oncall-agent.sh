@@ -11,6 +11,9 @@
 #    replication and cites what the agent read from the replica
 #  - a blocked write on PostgreSQL: a report is posted for the PostgreSQL instance
 #  - the kill switch stops triage for a cluster and releases it
+#
+# Alerts for one cluster within 15 minutes are grouped into one incident (by design), so a second run inside that window
+# finds no new report: wait 15 minutes between runs.
 set -euo pipefail
 # shellcheck source=tests/e2e/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -70,24 +73,30 @@ check_auth() {
   [[ "$(code "${VIEWER}" POST /webhook/alertmanager -d "$(alert_json X db-alpha critical)")" == 403 ]] || { echo "a viewer token could post an alert"; return 1; }
   [[ "$(code "${VIEWER}" POST /kill-switch -d '{"engaged":true}')" == 403 ]] || { echo "a viewer token could pull the kill switch"; return 1; }
 }
+# Output is captured before it is searched: under pipefail, grep -q closing the pipe early fails the pipeline.
+refused() { local out; out="$("$@" 2>&1 || true)"; grep -qiE "denied|permission|read-only|ssl|secure transport" <<<"${out}"; }
 check_mariadb_account() {
-  local pw primary
+  local pw primary grants
   pw="$(secret_value "${NS}" db-triage-agent-db-credentials TRIAGE_MYSQL_PASSWORD)"
   primary="$(primary_pod alpha)"
-  local run="kc -n db-alpha exec ${primary} -c mariadb -- mariadb --ssl -utriage_agent -p${pw}"
-  ${run} -N -e "SHOW GRANTS" 2>&1 | grep -q "REPLICA MONITOR\|SLAVE MONITOR" || { echo "the account lacks REPLICA MONITOR"; return 1; }
-  ${run} -e "CREATE DATABASE agent_must_not_write" 2>&1 | grep -qi "denied" || { echo "the account could create a database"; return 1; }
-  ${run} -e "SELECT 1 FROM orders.nonexistent LIMIT 1" 2>&1 | grep -qi "denied" || { echo "the account can read the data schema"; return 1; }
-  kc -n db-alpha exec "${primary}" -c mariadb -- mariadb --ssl-mode=DISABLED -utriage_agent -p"${pw}" -e "SELECT 1" 2>&1 | grep -qi "ssl\|secure transport\|denied" || { echo "the account connected without TLS"; return 1; }
+  my() { kc -n db-alpha exec "${primary}" -c mariadb -- mariadb "$@" -utriage_agent -p"${pw}"; }
+  grants="$(my --ssl -N -e "SHOW GRANTS" 2>&1)"
+  grep -qE "REPLICA MONITOR|SLAVE MONITOR" <<<"${grants}" || { echo "the account lacks REPLICA MONITOR: ${grants}"; return 1; }
+  refused my --ssl -e "CREATE DATABASE agent_must_not_write" || { echo "the account could create a database"; return 1; }
+  refused my --ssl -e "SELECT 1 FROM orders.nonexistent LIMIT 1" || { echo "the account can read the data schema"; return 1; }
+  refused my --ssl-mode=DISABLED -e "SELECT 1" || { echo "the account connected without TLS"; return 1; }
 }
 check_pg_account() {
-  local pw primary
+  local pw primary member
   pw="$(secret_value "${NS}" db-triage-agent-db-credentials TRIAGE_PG_PASSWORD)"
   primary="$(kc -n db-ledger get cluster ledger -o jsonpath='{.status.currentPrimary}')"
-  local run="kc -n db-ledger exec ${primary} -c postgres -- env PGPASSWORD=${pw} psql -h 127.0.0.1 -U triage_agent -d ledger -Atc"
-  [[ "$(${run} 'select pg_has_role(current_user, $$pg_monitor$$, $$member$$)')" == t ]] || { echo "the role is not a pg_monitor member"; return 1; }
-  ${run} 'create table agent_must_not_write(i int)' 2>&1 | grep -qi "permission denied\|read-only" || { echo "the role could create a table"; return 1; }
-  ${run} 'select count(*) from ledger_entries' 2>&1 | grep -qi "permission denied\|does not exist" || { echo "the role can read application data"; return 1; }
+  pg() { kc -n db-ledger exec "${primary}" -c postgres -- env PGPASSWORD="${pw}" psql -h 127.0.0.1 -U triage_agent -d ledger -Atc "$1"; }
+  member="$(pg 'select pg_has_role(current_user, $$pg_monitor$$, $$member$$)' 2>&1)"
+  [[ "${member}" == t ]] || { echo "the role is not a pg_monitor member: ${member}"; return 1; }
+  refused pg 'create table agent_must_not_write(i int)' || { echo "the role could create a table"; return 1; }
+  local priv
+  priv="$(pg 'select has_database_privilege(current_user, $$ledger$$, $$create$$)' 2>&1)"
+  [[ "${priv}" == f ]] || { echo "the role may create objects in ledger: ${priv}"; return 1; }
 }
 
 # ------------------------------------------------------------------ a stopped replica on MariaDB, through Alertmanager

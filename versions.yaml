@@ -91,6 +91,6 @@ queryOptimizer:
 # merged: MariaDB tools, runbooks for this platform's alerts, alert resolution by namespace).
 oncallAgent:
   repository: https://github.com/avilashs/db_oncall_agent
-  commit: 3fb7e6e855a8ab1f1961b68c77d9ff29c042d5e9
+  commit: 7f46034873dfc404e0ef867a6965cb2b831dc7fb
   python: "3.12"                  # the base image's Python, which the wheels are fetched for
 

@@ -12,6 +12,12 @@
 {{- if (readDir (printf "../environments/%s" $env) | has (printf "../environments/%s/oncall-agent.yaml" $env)) }}
 {{- $overrides = readFile (printf "../environments/%s/oncall-agent.yaml" $env) | fromYaml | default dict }}
 {{- end }}
+{{- /* ONCALL_AGENT_EXTRA_VALUES: a values file that is not in the repository (a model endpoint, a trial setting). */}}
+{{- $extra := dict }}
+{{- if env "ONCALL_AGENT_EXTRA_VALUES" }}
+{{- $extra = readFile (env "ONCALL_AGENT_EXTRA_VALUES") | fromYaml | default dict }}
+{{- end }}
+{{- $overrides = merge $extra $overrides }}
 {{- $stateInstance := index $overrides "stateInstance" | default "triage-state" }}
 
 helmDefaults:
@@ -29,7 +35,12 @@ helmDefaults:
 {{- $name := $inst.name }}
 {{- if (index (index $inst "oncallAgent" | default dict) "enabled" | default false) }}
 {{- if eq $inst.engine "mariadb" }}
-{{- $clusters = append $clusters (dict "name" $name "engine" "mysql" "namespace" (printf "db-%s" $name) "host" (printf "%s-primary.db-%s.svc" $name $name) "port" 3306 "selector" (printf "app.kubernetes.io/instance=%s" $name) "prometheusSelector" (printf "namespace=\"db-%s\"" $name)) }}
+{{- /* The primary's service first, then every pod: replication is read from each server, because the service shows only the primary. */}}
+{{- $pods := list }}
+{{- range $i := until (int (add 1 (index $inst "replicas" | default 2))) }}
+{{- $pods = append $pods (printf "%s-%d.%s-internal.db-%s.svc" $name $i $name $name) }}
+{{- end }}
+{{- $clusters = append $clusters (dict "name" $name "engine" "mysql" "namespace" (printf "db-%s" $name) "host" (printf "%s-primary.db-%s.svc" $name $name) "extraHosts" $pods "port" 3306 "selector" (printf "app.kubernetes.io/instance=%s" $name) "prometheusSelector" (printf "namespace=\"db-%s\"" $name)) }}
 {{- else }}
 {{- $db := index (index (index $inst "access" | default dict) "databases" | default (list (dict "name" "postgres")) | first) "name" }}
 {{- $clusters = append $clusters (dict "name" $name "engine" "postgresql" "namespace" (printf "db-%s" $name) "host" (printf "%s-rw.db-%s.svc" $name $name) "port" 5432 "database" $db "selector" (printf "cnpg.io/cluster=%s" $name) "prometheusSelector" (printf "namespace=\"db-%s\"" $name)) }}
@@ -44,4 +55,4 @@ releases:
     namespace: {{ env "ONCALL_AGENT_NAMESPACE" | default "ops-triage" }}
     chart: ../charts/db-oncall-agent
     values:
-      - {{ merge (dict "image" (env "ONCALL_AGENT_IMAGE" | default "dbaas/db-triage-agent:dev") "clusters" $clusters "readNamespaces" $namespaces "network" (dict "databaseNamespaces" (append $namespaces (printf "db-%s" $stateInstance)))) (omit (deepCopy $overrides) "stateInstance") (dict "imagePullSecrets" (dig "registry" "pullSecrets" (list) $platform)) | toJson }}
+      - {{ merge (dict "image" (env "ONCALL_AGENT_IMAGE" | default "dbaas/db-triage-agent:dev") "imagePullPolicy" (ternary "Always" "IfNotPresent" (hasSuffix ":dev" (env "ONCALL_AGENT_IMAGE" | default "dbaas/db-triage-agent:dev"))) "clusters" $clusters "readNamespaces" $namespaces "network" (dict "databaseNamespaces" (append $namespaces (printf "db-%s" $stateInstance)))) (omit (deepCopy $overrides) "stateInstance") (dict "imagePullSecrets" (dig "registry" "pullSecrets" (list) $platform)) | toJson }}

@@ -3,6 +3,7 @@
 # PostgreSQL state database (a platform instance).
 
 image: dbaas/db-triage-agent:dev
+imagePullPolicy: IfNotPresent   # the helmfile sets Always for a :dev tag, which is rebuilt in place
 imagePullSecrets: []
 replicas: 2
 workers: 2
@@ -18,8 +19,9 @@ foundry:
   useEntraId: false
 
 # The databases the agent may diagnose. One entry per instance (the helmfile fills it from the instance files).
-#   name, engine (mysql = MariaDB and MySQL, postgresql), namespace, host, port, database (PostgreSQL),
-#   selector (pod label selector), prometheusSelector
+#   name, engine (mysql = MariaDB and MySQL, postgresql), namespace, host, extraHosts (more hosts of the same
+#   cluster: the pods of a MariaDB instance), port, database (PostgreSQL), selector (pod label selector),
+#   prometheusSelector
 clusters: []
 
 prometheusUrl: "http://kube-prometheus-stack-prometheus.monitoring:9090"

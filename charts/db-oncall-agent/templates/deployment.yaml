@@ -38,6 +38,7 @@ spec:
       containers:
         - name: agent
           image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           args: ["serve", "--inventory", "/config/clusters.yaml", "--provider", {{ .Values.provider | quote }}]
           ports: [{containerPort: 8080, name: http}]
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

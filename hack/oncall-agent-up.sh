@@ -30,6 +30,10 @@ hash() { printf '%s' "$1" | sha256sum | awk '{print $1}'; }
 new_token() { echo "tra_$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')"; }
 
 "${ROOT}/scripts/ensure-oncall-agent-secrets.sh" "${context}" "${instances_dir}"
+# A private registry (the AKS rehearsal): the agent's namespace needs the pull secret too.
+if [[ -n "${REGISTRY_SERVER:-}" ]]; then
+  CONTEXT="${context}" "${ROOT}/scripts/ensure-registry-secret.sh" "${ns}" >/dev/null
+fi
 
 # state database
 if ! exists "${ns}" db-triage-agent-state; then

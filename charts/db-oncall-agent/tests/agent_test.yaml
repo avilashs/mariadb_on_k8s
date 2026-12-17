@@ -14,7 +14,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["clusters.yaml"]
-          pattern: 'hosts: \["alpha-primary.db-alpha.svc:3306"\]'
+          pattern: '"alpha-primary.db-alpha.svc:3306"'
       - matchRegex:
           path: data["clusters.yaml"]
           pattern: 'engine: postgresql'
@@ -24,6 +24,15 @@ tests:
       - matchRegex:
           path: data["clusters.yaml"]
           pattern: 'k8s_namespace: db-alpha'
+  - it: lists the extra hosts of a cluster after its service
+    template: templates/inventory.yaml
+    set:
+      clusters:
+        - {name: a, engine: mysql, namespace: db-a, host: a-primary.db-a.svc, extraHosts: [a-0.a-internal.db-a.svc, a-1.a-internal.db-a.svc], selector: "x=y", prometheusSelector: 'namespace="db-a"'}
+    asserts:
+      - matchRegex:
+          path: data["clusters.yaml"]
+          pattern: '"a-primary.db-a.svc:3306"\n\s+- "a-0.a-internal.db-a.svc:3306"\n\s+- "a-1.a-internal.db-a.svc:3306"'
   - it: defaults the port by engine
     template: templates/inventory.yaml
     set:

@@ -12,7 +12,12 @@ data:
       {{ .name }}:
         engine: {{ .engine }}
         platform: aks
-        hosts: [{{ printf "%s:%v" .host (.port | default (ternary 5432 3306 (eq .engine "postgresql"))) | quote }}]
+        {{- $port := .port | default (ternary 5432 3306 (eq .engine "postgresql")) }}
+        {{- /* hosts: the first is the service the tools use; for MariaDB the others are the pods, which the replication tool asks one by one. */}}
+        hosts:
+        {{- range (concat (list .host) (.extraHosts | default list)) }}
+          - {{ printf "%s:%v" . $port | quote }}
+        {{- end }}
         {{- if .database }}
         database: {{ .database }}
         {{- end }}
