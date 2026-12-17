@@ -30,9 +30,10 @@ and `BASALT_TOKENS` (`hack/dbaas-catalog-up.sh`).
 
 ## Verified on AKS
 
-A dedicated cluster (`dt-1`, one shard, one replica, "no HA") created through Basalt's API: ACTIVE in about 25 minutes
-the first time (most of it waiting on the node and the Keepers; see the findings above), and about 10 minutes on a
-clean second run through the catalog. ClickHouse 26.8.34.13 served queries over TLS; a replicated table took 100,000
+A dedicated cluster (`dt-1`, one shard, one replica, "no HA") created through Basalt's API: ACTIVE after about 24 minutes
+the first time (most of it waiting on the node, then on the Keepers; see the findings above). The second run, through the
+catalog, was ACTIVE within about 10 minutes of the request; the exact time was not recorded, because the catalog was
+polling the operation id at that moment. ClickHouse 26.8.34.13 served queries over TLS; a replicated table took 100,000
 rows and read them back; the volume is 5 GiB; deleting the cluster returned its node to the free pool in about two
 minutes. Through the catalog: request, ACTIVE, connection details with the CA and the admin credentials, a working
 login with them, and 404 for another project.
