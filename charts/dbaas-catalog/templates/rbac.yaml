@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+---
+# The catalog keeps its records as ConfigMaps and runs Jobs in its own namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: dbaas-catalog}
+subjects: [{kind: ServiceAccount, name: dbaas-catalog, namespace: {{ .Release.Namespace }}}]
+---
+# To report state: the operators' own status, and the credential Secrets of the instances (only when a caller asks to reveal).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dbaas-catalog-observe
+rules:
+  - apiGroups: ["k8s.mariadb.com"]
+    resources: ["mariadbs"]
+    verbs: ["get"]
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["clusters"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dbaas-catalog-observe
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: dbaas-catalog-observe}
+subjects: [{kind: ServiceAccount, name: dbaas-catalog, namespace: {{ .Release.Namespace }}}]
+---
+# The installer Jobs run the platform's own scripts (namespaces, operators' resources, Helm releases, Secrets in every
+# instance namespace): that is cluster-wide power, so it is a separate account that only the Jobs use, never the API pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dbaas-installer
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dbaas-installer
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects: [{kind: ServiceAccount, name: dbaas-installer, namespace: {{ .Release.Namespace }}}]

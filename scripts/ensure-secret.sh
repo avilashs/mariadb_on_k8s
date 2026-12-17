@@ -20,7 +20,7 @@ key="$4"
 if kubectl --context "${context}" -n "${namespace}" get secret "${name}" >/dev/null 2>&1; then
   exit 0
 fi
-value="$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | cut -c1-32)"
+value="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-32)"
 kubectl --context "${context}" -n "${namespace}" create secret generic "${name}" \
   --from-literal="${key}=${value}" >/dev/null
 echo "created secret ${namespace}/${name}"

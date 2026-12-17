@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+  labels: {app: dbaas-catalog, app.kubernetes.io/part-of: dbaas}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: dbaas-catalog}
+  template:
+    metadata:
+      labels: {app: dbaas-catalog, app.kubernetes.io/part-of: dbaas}
+    spec:
+      serviceAccountName: dbaas-catalog
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: catalog
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          ports: [{containerPort: 8080, name: http}]
+          env:
+            - {name: CATALOG_NAMESPACE, value: {{ .Release.Namespace | quote }}}
+            - {name: CATALOG_INSTALLER_IMAGE, value: {{ .Values.installerImage | quote }}}
+            - {name: CATALOG_ENV, value: {{ .Values.env | quote }}}
+            - {name: CATALOG_NODE_CLASS, value: {{ .Values.nodeClass | quote }}}
+            - {name: CATALOG_CANARY_IMAGE, value: {{ .Values.canaryImage | quote }}}
+            - {name: CATALOG_PULL_SECRETS, value: {{ join " " .Values.imagePullSecrets | quote }}}
+            - {name: CATALOG_OBSERVE, value: {{ .Values.observe | quote }}}
+            {{- if .Values.basalt.url }}
+            - {name: BASALT_URL, value: {{ .Values.basalt.url | quote }}}
+            - name: BASALT_TOKENS
+              valueFrom: {secretKeyRef: {name: {{ .Values.tokensSecret }}, key: BASALT_TOKENS}}
+            {{- end }}
+            - name: CATALOG_TOKENS
+              valueFrom: {secretKeyRef: {name: {{ .Values.tokensSecret }}, key: CATALOG_TOKENS}}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 20}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: dbaas-catalog}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dbaas-catalog
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {app: dbaas-catalog}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8080}]
+      {{- if .Values.allowedNamespaces }}
+      from:
+        {{- range .Values.allowedNamespaces }}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ . }}}}
+        {{- end }}
+      {{- end }}

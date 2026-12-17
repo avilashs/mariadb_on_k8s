@@ -1,0 +1,41 @@
+suite: dbaas catalog
+templates:
+  - templates/deployment.yaml
+  - templates/rbac.yaml
+release:
+  namespace: dbaas-catalog
+values:
+  - ../ci/default.yaml
+tests:
+  - it: runs as a non-root user with a read-only root filesystem and reads its tokens from a Secret
+    template: templates/deployment.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: CATALOG_TOKENS, valueFrom: {secretKeyRef: {name: dbaas-catalog-tokens, key: CATALOG_TOKENS}}}
+  - it: talks to Basalt only when a URL is set
+    template: templates/deployment.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {basalt.url: ""}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: BASALT_URL, value: ""}
+          any: true
+  - it: passes the Basalt URL and tokens when set
+    template: templates/deployment.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: BASALT_URL, value: "http://basalt-api.basalt-system.svc:8080"}
+  - it: gives the API pod no cluster-wide write power; only the installer account has it
+    template: templates/rbac.yaml
+    documentSelector: {path: kind, value: ClusterRole}
+    asserts:
+      - equal: {path: "rules[0].verbs", value: ["get"]}
+      - equal: {path: "rules[2].resources", value: ["secrets"]}
+      - equal: {path: "rules[2].verbs", value: ["get"]}

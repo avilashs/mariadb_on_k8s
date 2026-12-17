@@ -1,0 +1,3 @@
+basalt:
+  url: http://basalt-api.basalt-system.svc:8080
+imagePullSecrets: [dbaas-registry]

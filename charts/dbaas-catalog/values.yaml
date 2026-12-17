@@ -1,0 +1,22 @@
+# The DBaaS catalog (tools/dbaas-catalog). MariaDB and PostgreSQL are installed by the platform's installer image in
+# Jobs; ClickHouse is requested from Basalt's API when basalt.url is set. Secrets exist beforehand
+# (hack/dbaas-catalog-up.sh): nothing secret is in the chart.
+image: dbaas/dbaas-catalog:dev
+installerImage: dbaas/installer:dev
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+env: aks-rehearsal            # environments/<env> inside the installer image
+nodeClass: aks-pv2
+canaryImage: ""
+# Secret keys: CATALOG_TOKENS (project:token,...) and, with Basalt, BASALT_TOKENS (project:token,...).
+tokensSecret: dbaas-catalog-tokens
+basalt:
+  url: ""                     # e.g. http://basalt-api.basalt-system.svc:8080
+observe: false                # ClickLens is installed: allow options.observe
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+nodeSelector: {}
+tolerations: []
+# Namespaces whose pods may call the API (network policy). Empty = any namespace of the cluster.
+allowedNamespaces: []
