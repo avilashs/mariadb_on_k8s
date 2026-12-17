@@ -1,0 +1,64 @@
+# Scrapes the Strimzi metrics endpoint (port 9404) of every broker and controller of kc-aks00001 and forwards the metrics
+# as OTLP to the ClickLens gateway through the private endpoint. Runs in kc-aks00001 (same-namespace traffic is allowed).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kafka-metrics, namespace: kc-aks00001}
+data:
+  config.yaml: |
+    receivers:
+      prometheus:
+        config:
+          scrape_configs:
+          - job_name: kafka
+            scrape_interval: 15s
+            static_configs:
+            - targets:
+              - kc-aks00001-brokers-0.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+              - kc-aks00001-brokers-1.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+              - kc-aks00001-brokers-2.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+              - kc-aks00001-controllers-3.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+              - kc-aks00001-controllers-4.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+              - kc-aks00001-controllers-5.kc-aks00001-kafka-brokers.kc-aks00001.svc:9404
+    processors:
+      resource:
+        attributes:
+        - {key: kafka.cluster, value: kc-aks00001, action: upsert}
+        - {key: deployment.environment, value: streamcell-test, action: upsert}
+      batch: {timeout: 10s}
+    exporters:
+      otlp_http:
+        endpoint: http://10.224.0.10:4318
+        headers: {Authorization: "Bearer ${env:CLICKLENS_TOKEN}"}
+    service:
+      pipelines:
+        metrics: {receivers: [prometheus], processors: [resource, batch], exporters: [otlp_http]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kafka-metrics, namespace: kc-aks00001}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kafka-metrics}}
+  template:
+    metadata: {labels: {app: kafka-metrics}}
+    spec:
+      containers:
+      - name: otelcol
+        image: otel/opentelemetry-collector-contrib:0.145.0
+        args: ["--config=/etc/otelcol/config.yaml"]
+        env:
+        - name: CLICKLENS_TOKEN
+          valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+        volumeMounts: [{name: cfg, mountPath: /etc/otelcol}]
+      volumes: [{name: cfg, configMap: {name: kafka-metrics}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-metrics-collector-to-clicklens, namespace: kc-aks00001}
+spec:
+  podSelector: {matchLabels: {app: kafka-metrics}}
+  policyTypes: [Egress]
+  egress:
+  - to: [{ipBlock: {cidr: 10.224.0.10/32}}]
+    ports: [{port: 4318, protocol: TCP}]

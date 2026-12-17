@@ -1,0 +1,47 @@
+# CONTINUOUS load: 3 pods, each about 50 messages/s (about 150/s in total, 13M records a day) until stopped:
+#   kubectl -n kc-aks00001 scale deploy/otlp-continuous --replicas=0
+# Test producer: writes OTLP JSON log records (one ExportLogsServiceRequest per message) to topic clicklens-otlp-test as
+# KafkaUser otlp-test-producer (Write/Describe/Create on that topic only). Re-run: kubectl delete job otlp-test-producer; apply again.
+# DELAY is the pause between messages per pod, in seconds.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otlp-continuous, namespace: kc-aks00001}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: otlp-continuous}}
+  template:
+    metadata: {labels: {app: otlp-continuous}}
+    spec:
+      imagePullSecrets: [{name: acr-pull}]
+      containers:
+      - name: producer
+        image: sctieredb1daf5.azurecr.io/streamcell/kafka:4.3.1-tiered
+        env: [{name: DELAY, value: "0.015"}]
+        command: ["bash","-c"]
+        args:
+        - |
+          cat > /tmp/p.properties <<P
+          security.protocol=SSL
+          ssl.truststore.type=PEM
+          ssl.truststore.location=/ca/ca.crt
+          ssl.keystore.type=PKCS12
+          ssl.keystore.location=/u/user.p12
+          ssl.keystore.password=$(cat /u/user.password)
+          linger.ms=50
+          P
+          svcs=(checkout payments search inventory)
+          sev=("9 INFO" "9 INFO" "9 INFO" "13 WARN" "17 ERROR")
+          msgs=("order created" "payment authorised" "cache miss" "retrying upstream call" "request failed: upstream timeout" "inventory reserved")
+          codes=(200 200 200 201 404 500 503)
+          i=0
+          while true; do i=$((i+1))
+            s=${svcs[RANDOM % 4]}; v=(${sev[RANDOM % 5]}); m=${msgs[RANDOM % 6]}; c=${codes[RANDOM % 7]}
+            printf '{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"%s"}},{"key":"deployment.environment","value":{"stringValue":"streamcell-test"}}]},"scopeLogs":[{"scope":{"name":"otlp-test-producer"},"logRecords":[{"timeUnixNano":"%s","severityNumber":%s,"severityText":"%s","body":{"stringValue":"%s"},"attributes":[{"key":"http.status_code","value":{"intValue":"%s"}},{"key":"request.id","value":{"stringValue":"req-%s-%s"}}]}]}]}]}\n' \
+              "$s" "${EPOCHREALTIME/./}000" "${v[0]}" "${v[1]}" "$m" "$c" "$RANDOM" "$i"
+            [ "$DELAY" = 0 ] || sleep "$DELAY"
+          done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kc-aks00001-kafka-bootstrap:9093 --producer.config /tmp/p.properties --topic clicklens-otlp-test
+        volumeMounts: [{name: ca, mountPath: /ca}, {name: u, mountPath: /u}]
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      volumes:
+      - {name: ca, secret: {secretName: kc-aks00001-cluster-ca-cert}}
+      - {name: u, secret: {secretName: otlp-test-producer}}

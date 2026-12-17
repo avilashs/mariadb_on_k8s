@@ -7,7 +7,7 @@
  ],
  "timezone": "browser",
  "schemaVersion": 39,
- "version": 2,
+ "version": 3,
  "time": {
   "from": "now-3h",
   "to": "now"
@@ -262,6 +262,429 @@
    ],
    "fieldConfig": {
     "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 100,
+   "title": "Kafka brokers (kc-aks00001, scraped on streamcell-aks)",
+   "type": "row",
+   "gridPos": {
+    "x": 0,
+    "y": 29,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 101,
+   "title": "Messages in per second, by broker",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, splitByChar('|', series)[1] AS series, greatest(sum(delta), 0) / 60 AS value FROM (\n  SELECT time, series, v - lagInFrame(v, 1, v) OVER (PARTITION BY series ORDER BY time) AS delta FROM (\n    SELECT toStartOfInterval(TimeUnix, INTERVAL 1 MINUTE) AS time, concat(replaceRegexpOne(ResourceAttributes['server.address'], '\\\\..*', ''), '|', Attributes['topic']) AS series, max(Value) AS v\n    FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName = 'kafka_server_brokertopicmetrics_messagesinpersec_total' AND Attributes['topic'] = ''\n    GROUP BY time, series)) GROUP BY time, series ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 102,
+   "title": "Bytes in per second, by broker",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 30,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, splitByChar('|', series)[1] AS series, greatest(sum(delta), 0) / 60 AS value FROM (\n  SELECT time, series, v - lagInFrame(v, 1, v) OVER (PARTITION BY series ORDER BY time) AS delta FROM (\n    SELECT toStartOfInterval(TimeUnix, INTERVAL 1 MINUTE) AS time, concat(replaceRegexpOne(ResourceAttributes['server.address'], '\\\\..*', ''), '|', Attributes['topic']) AS series, max(Value) AS v\n    FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName = 'kafka_server_brokertopicmetrics_bytesinpersec_total' AND Attributes['topic'] = ''\n    GROUP BY time, series)) GROUP BY time, series ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 103,
+   "title": "Bytes out per second, by broker",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 30,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, splitByChar('|', series)[1] AS series, greatest(sum(delta), 0) / 60 AS value FROM (\n  SELECT time, series, v - lagInFrame(v, 1, v) OVER (PARTITION BY series ORDER BY time) AS delta FROM (\n    SELECT toStartOfInterval(TimeUnix, INTERVAL 1 MINUTE) AS time, concat(replaceRegexpOne(ResourceAttributes['server.address'], '\\\\..*', ''), '|', Attributes['topic']) AS series, max(Value) AS v\n    FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName = 'kafka_server_brokertopicmetrics_bytesoutpersec_total' AND Attributes['topic'] = ''\n    GROUP BY time, series)) GROUP BY time, series ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 104,
+   "title": "Messages in per second, by topic",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 38,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, splitByChar('|', series)[2] AS series, greatest(sum(delta), 0) / 60 AS value FROM (\n  SELECT time, series, v - lagInFrame(v, 1, v) OVER (PARTITION BY series ORDER BY time) AS delta FROM (\n    SELECT toStartOfInterval(TimeUnix, INTERVAL 1 MINUTE) AS time, concat(replaceRegexpOne(ResourceAttributes['server.address'], '\\\\..*', ''), '|', Attributes['topic']) AS series, max(Value) AS v\n    FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName = 'kafka_server_brokertopicmetrics_messagesinpersec_total' AND Attributes['topic'] != '' AND Attributes['topic'] NOT LIKE '\\_\\_%' AND Attributes['topic'] NOT LIKE 'strimzi%'\n    GROUP BY time, series)) GROUP BY time, series ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 105,
+   "title": "Produce and fetch requests per second (cluster)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 38,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, 'produce' AS series, greatest(sum(delta), 0) / 60 AS value FROM (\n  SELECT time, series, v - lagInFrame(v, 1, v) OVER (PARTITION BY series ORDER BY time) AS delta FROM (\n    SELECT toStartOfInterval(TimeUnix, INTERVAL 1 MINUTE) AS time, concat(replaceRegexpOne(ResourceAttributes['server.address'], '\\\\..*', ''), '|', Attributes['topic']) AS series, max(Value) AS v\n    FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName = 'kafka_server_brokertopicmetrics_totalproducerequestspersec_total' AND Attributes['topic'] = ''\n    GROUP BY time, series)) GROUP BY time, series ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 106,
+   "title": "Under-replicated partitions",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 46,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT sum(v) AS under_replicated FROM (SELECT argMax(Value, TimeUnix) AS v FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 5 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_server_replicamanager_underreplicatedpartitions' GROUP BY ResourceAttributes['server.address'])"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 107,
+   "title": "Offline replicas",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 46,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT sum(v) AS offline FROM (SELECT argMax(Value, TimeUnix) AS v FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 5 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_server_replicamanager_offlinereplicacount' GROUP BY ResourceAttributes['server.address'])"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 108,
+   "title": "Brokers and controllers reporting",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 46,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT uniqExact(ResourceAttributes['server.address']) AS nodes_reporting FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 2 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001'"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 109,
+   "title": "ISR shrinks + expands (range)",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 46,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT sum(d) AS isr_changes FROM (SELECT max(Value)-min(Value) AS d FROM default.otel_metrics_sum WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName IN ('kafka_server_replicamanager_isrshrinkspersec_total','kafka_server_replicamanager_isrexpandspersec_total') GROUP BY MetricName, ResourceAttributes['server.address'])"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 110,
+   "title": "Log size by topic (latest, all replicas)",
+   "type": "bargauge",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 50,
+    "w": 24,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT topic, sum(v) AS bytes FROM (SELECT Attributes['topic'] AS topic, ResourceAttributes['server.address'] AS node, Attributes['partition'] AS part, argMax(Value, TimeUnix) AS v FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 5 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_log_log_size' GROUP BY topic, node, part) WHERE topic NOT LIKE '\\_\\_%' GROUP BY topic ORDER BY bytes DESC LIMIT 12"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes"
+    },
     "overrides": []
    },
    "options": {}

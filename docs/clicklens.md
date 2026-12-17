@@ -43,3 +43,10 @@ This is a rehearsal size: a node loss loses ingestion until it returns.
 - Grafana dashboard `Kafka via ClickLens` (folder ClickLens, uid `clicklens-kafka`): records by service and severity, errors over time, latest log lines,
   all for `deployment.environment = streamcell-test`. Source: `environments/aks-rehearsal/clicklens/grafana/kafka-clicklens.json`, loaded from ConfigMap
   `clicklens-dashboard-kafka` (label `grafana_dashboard=1`). The datasource alone shows nothing until a dashboard or Explore query uses it.
+- Kafka broker metrics: collector `kafka-metrics` (streamcell/kafka-metrics.yaml) scrapes the Strimzi metrics port 9404 of the 3 brokers and 3
+  controllers every 15 s and sends them as OTLP metrics to the gateway (tables `otel_metrics_gauge` / `otel_metrics_sum`, filter
+  `ResourceAttributes['kafka.cluster'] = 'kc-aks00001'`). The cluster's `allowList` limits what exists: broker topic metrics, replica manager,
+  controller, partition under-min-ISR and log size, plus JVM metrics. Dashboard row "Kafka brokers" shows rates, under-replicated partitions,
+  offline replicas, ISR changes and log size per topic.
+- Continuous load: Deployment `otlp-continuous` (3 pods, about 150 messages/s, about 170 records/s stored). Stop with
+  `kubectl -n kc-aks00001 scale deploy/otlp-continuous --replicas=0`.
