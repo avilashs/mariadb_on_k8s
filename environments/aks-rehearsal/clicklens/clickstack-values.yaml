@@ -1,0 +1,48 @@
+# Layered over ClickLens's own deploy/aks/clickstack-values.yaml: the ClickStack release (ClickHouse, Keeper, MongoDB,
+# HyperDX) cut down to one of each, on standard disks, on the nodes labelled clicklens.io/pool.
+clickstack:
+  deployment:
+    replicas: 1
+    resources: { requests: { cpu: 250m, memory: 768Mi }, limits: { memory: 1536Mi } }
+    nodeSelector: { clicklens.io/pool: apps }
+    topologySpreadConstraints: []
+  podDisruptionBudget: { enabled: false }
+
+mongodb:
+  spec:
+    members: 1
+
+clickhouse:
+  keeper:
+    spec:
+      replicas: 1
+      dataVolumeClaimSpec:
+        storageClassName: clicklens-hot
+        resources: { requests: { storage: 5Gi } }
+      podTemplate:
+        topologyZoneKey: topology.kubernetes.io/zone
+        nodeHostnameKey: kubernetes.io/hostname
+        nodeSelector: { clicklens.io/pool: apps }
+      containerTemplate:
+        resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+  cluster:
+    spec:
+      shards: 1
+      replicas: 1
+      containerTemplate:
+        resources: { requests: { cpu: "1", memory: 5Gi }, limits: { memory: 5Gi } }
+      dataVolumeClaimSpec:
+        storageClassName: clicklens-hot
+        resources: { requests: { storage: 20Gi } }
+      additionalVolumeClaimTemplates:
+        - metadata: { name: semihot }
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: clicklens-semihot
+            resources: { requests: { storage: 10Gi } }
+      podTemplate:
+        serviceAccountName: clickhouse
+        topologyZoneKey: topology.kubernetes.io/zone
+        nodeHostnameKey: kubernetes.io/hostname
+        nodeSelector: { clicklens.io/pool: clickhouse }
+        tolerations: []

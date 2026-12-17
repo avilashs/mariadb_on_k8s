@@ -101,3 +101,12 @@ basalt:
   repository: https://github.com/avilashs/clickhouse_as_service
   commit: 5c8b69633168c491d74bfb68b2b224567434b20e
 
+# ClickLens, observability on ClickHouse (https://github.com/avilashs/ClickLens): its chart, config and the ops image are
+# taken from this commit by hack/build-clicklens.sh and hack/clicklens-up.sh. The ClickStack chart (ClickHouse, Keeper,
+# MongoDB, HyperDX) and the operators come from its Helm repository, pinned here.
+clicklens:
+  repository: https://github.com/avilashs/ClickLens
+  commit: fcddde96fb869cd40bb3807a81b908b0573bf799   # branch single-broker-kafka of avilashs/ClickLens (Kafka replication follows the broker count)
+  clickstackChart: 3.9.0        # app 2.47.0, the version ClickLens's values were written for
+  strimziChart: 0.49.1       # serves kafka.strimzi.io/v1beta2 and Kafka 4.1; 1.0 and later do not serve v1beta2, which the chart uses
+

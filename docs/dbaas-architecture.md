@@ -13,7 +13,7 @@ add-ons, chosen per instance:   diagnose â–º on-call triage agent    optimizer â
 | 1 | MariaDB on Kubernetes (and PostgreSQL) | Built and tested: operators, drain-guard, backups and point in time recovery, alerts, canary, node rotation and upgrades, load and stress tests. Docs: `operations.md`, `aks-rehearsal-report.md`, `stress-test-report.md` |
 | 2 | On-call triage agent | Integrated, opt-in per instance (`options.diagnose`). 8 of 8 end-to-end checks on AKS, a real model diagnosing a stopped replica. `oncall-agent.md` |
 | 3 | AI query optimizer | Integrated, opt-in per instance (`options.optimizer`), notify-only. MariaDB and PostgreSQL. `query-optimizer.md` |
-| 4 | ClickLens (observability on ClickHouse) | **Not installed.** Design read, sizing compared with this cluster (below). `options.observe` is refused until it is |
+| 4 | ClickLens (observability on ClickHouse) | **Installed on AKS** (reduced profile, `hack/clicklens-up.sh`, `docs/clicklens.md`). An OTLP log sent to the gateway reached ClickHouse. `options.observe` stays refused until the catalog flag `observe` is switched on |
 | 5 | ClickHouse (Basalt) | **Running on AKS** (dedicated tier). A ClickHouse server with three Keepers, created through the catalog and through Basalt's own API; SQL, replicated tables and the catalog's credentials verified. Shared tier not available (no gVisor on AKS). `basalt.md` |
 | 6 | The catalog (this document) | Built and verified on AKS with MariaDB. `dbaas-catalog.md` |
 

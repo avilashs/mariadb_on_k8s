@@ -1,0 +1,53 @@
+# ClickLens (charts/clicklens) reduced to fit next to the database platform on the 20 vCPU AKS rehearsal cluster.
+# Differences from the chart defaults: one gateway, one writer, one Kafka broker (replication follows the broker count in the pinned
+# branch of ClickLens), no cold readers, no SSO, no ingress, ClickHouse and HyperDX from the ClickStack release (clickstack-values.yaml
+# here). The cold tier, audit WORM and backups need an Azure storage account and workload identity: not part of this
+# rehearsal, so their CronJobs are scheduled for a day that never comes.
+nodeSelector: { clicklens.io/pool: apps }
+
+images:
+  ops: { repository: dbaasrehtwaeq9bn.azurecr.io/clicklens/ops, tag: "0.8.0", pullPolicy: Always }
+
+kafka:
+  mode: strimzi
+  strimzi:
+    replicas: 1
+    storage: { size: 10Gi, class: managed-csi }
+    resources: { requests: { cpu: 250m, memory: 1Gi }, limits: { memory: 1536Mi } }
+    partitions: 3
+    retentionHours: 48
+  quotas: true
+
+gateway:
+  replicas: 1
+  resources: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 1Gi } }
+  autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 1, targetCPU: 65 }
+
+writer:
+  replicas: 1
+  resources: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 2Gi } }
+  autoscaling: { enabled: false, minReplicas: 1, maxReplicas: 1, targetCPU: 70 }
+
+coldReaders: { enabled: false }
+
+ops:
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+  # No storage account in the rehearsal: these would fail every day and page. 31 February never comes.
+  schedules:
+    lifecycleExport: "0 0 31 2 *"
+    archiveTier: "0 0 31 2 *"
+    archiveRefresh: "0 0 31 2 *"
+    readersSync: "0 0 31 2 *"
+    backup: "0 0 31 2 *"
+    backupDrill: "0 0 31 2 *"
+    backupPrune: "0 0 31 2 *"
+  contentApply: false           # needs the HyperDX API key; applied by hand once HyperDX has a user (docs/content-and-alerting.md)
+
+canary:
+  resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 256Mi } }
+
+ingress: { enabled: false }
+platformUI: { sso: false }
+tenantUIs: []
+monitoring: { mode: prometheus-operator, ruleLabels: { release: kube-prometheus-stack } }
+networkPolicies: true

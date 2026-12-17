@@ -1,0 +1,10 @@
+# ClickLens's ops image (clicklens-ops: Jobs, CronJobs): the Python standard library only, so nothing is installed. The
+# base is a build argument: the default is ClickLens's own, and a host where Docker Hub pulls are rate limited can use
+# any image with Python 3.11 or later (hack/build-clicklens.sh, BASE_IMAGE).
+ARG BASE_IMAGE=python:3.13-slim
+FROM ${BASE_IMAGE}
+USER root
+COPY clicklens_ops /opt/clicklens/clicklens_ops
+ENV PYTHONPATH=/opt/clicklens PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CLICKLENS_CONFIG_DIR=/etc/clicklens
+USER 65534:65534
+ENTRYPOINT ["python", "-m", "clicklens_ops"]
