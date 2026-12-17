@@ -50,3 +50,6 @@ This is a rehearsal size: a node loss loses ingestion until it returns.
   offline replicas, ISR changes and log size per topic.
 - Continuous load: Deployment `otlp-continuous` (3 pods, about 150 messages/s, about 170 records/s stored). Stop with
   `kubectl -n kc-aks00001 scale deploy/otlp-continuous --replicas=0`.
+- Consumer lag: Deployment `kafka-lag` (streamcell/kafka-lag.yaml) runs `kafka-consumer-groups --describe` every 15 s for group `clicklens-forwarder` and posts
+  `kafka_consumergroup_{current_offset,log_end_offset,lag}` as OTLP gauges. It only sees groups KafkaUser `clicklens-forwarder` may describe; to cover all groups,
+  enable `kafkaExporter` in the Kafka resource (not done, it edits the customer cluster). A partition with no committed offset reports no lag.

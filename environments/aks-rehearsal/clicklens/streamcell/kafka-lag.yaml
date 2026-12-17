@@ -1,0 +1,87 @@
+# Consumer lag reporter. Every 15 s it runs kafka-consumer-groups --describe for the groups KafkaUser clicklens-forwarder may describe
+# (clicklens-forwarder = the live collector, clicklens-backfill) and posts kafka_consumergroup_{current_offset,log_end_offset,lag}
+# as OTLP JSON gauges to the ClickLens gateway (a partition with no committed offset reports no lag). Other applications' groups are not visible to this user on purpose.
+# Alternative for every group: enable `kafkaExporter` in the Kafka resource (changes your cluster, so not done here).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kafka-lag, namespace: kc-aks00001}
+data:
+  lag.py: |
+    import json, os, subprocess, time, urllib.request
+    GROUPS = os.environ.get("GROUPS_TO_WATCH", "clicklens-forwarder").split(",")
+    BOOT = "kc-aks00001-kafka-bootstrap:9093"
+    URL = "http://10.224.0.10:4318/v1/metrics"
+    TOKEN = os.environ["CLICKLENS_TOKEN"]
+    pw = open("/u/user.password").read().strip()
+    open("/tmp/c.properties", "w").write(
+        "security.protocol=SSL\nssl.truststore.type=PEM\nssl.truststore.location=/ca/ca.crt\n"
+        f"ssl.keystore.type=PKCS12\nssl.keystore.location=/u/user.p12\nssl.keystore.password={pw}\n")
+    def attr(k, v): return {"key": k, "value": {"stringValue": str(v)}}
+    def collect(group):
+        out = subprocess.run(["/opt/kafka/bin/kafka-consumer-groups.sh", "--bootstrap-server", BOOT, "--command-config", "/tmp/c.properties",
+                              "--describe", "--group", group], capture_output=True, text=True, timeout=60).stdout
+        rows = []
+        for line in out.splitlines():
+            f = line.split()
+            if len(f) >= 6 and f[0] == group and f[2].isdigit():
+                end = int(f[4]) if f[4].lstrip("-").isdigit() else None
+                cur = int(f[3]) if f[3].isdigit() else None
+                lag = int(f[5]) if f[5].isdigit() else None   # no committed offset yet: not lag
+                rows.append((f[1], int(f[2]), cur, end, lag))
+        return rows
+    while True:
+        now = str(time.time_ns()); series = {"current_offset": [], "log_end_offset": [], "lag": []}
+        for g in GROUPS:
+            try: rows = collect(g)
+            except Exception as e: print("describe failed", g, e, flush=True); continue
+            for topic, part, cur, end, lag in rows:
+                at = [attr("group", g), attr("topic", topic), attr("partition", part)]
+                for name, v in (("current_offset", cur), ("log_end_offset", end), ("lag", lag)):
+                    if v is not None: series[name].append({"timeUnixNano": now, "asInt": str(v), "attributes": at})
+        metrics = [{"name": f"kafka_consumergroup_{n}", "gauge": {"dataPoints": dp}} for n, dp in series.items() if dp]
+        if metrics:
+            body = {"resourceMetrics": [{"resource": {"attributes": [attr("kafka.cluster", "kc-aks00001"), attr("deployment.environment", "streamcell-test"), attr("service.name", "kafka-lag")]},
+                    "scopeMetrics": [{"scope": {"name": "kafka-lag"}, "metrics": metrics}]}]}
+            req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + TOKEN})
+            try: print("posted", len(series["lag"]), "partitions", urllib.request.urlopen(req, timeout=15).status, flush=True)
+            except Exception as e: print("post failed", e, flush=True)
+        time.sleep(15)
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kafka-lag, namespace: kc-aks00001}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kafka-lag}}
+  template:
+    metadata: {labels: {app: kafka-lag}}
+    spec:
+      imagePullSecrets: [{name: acr-pull}]
+      containers:
+      - name: lag
+        image: sctieredb1daf5.azurecr.io/streamcell/kafka:4.3.1-tiered
+        command: ["python3", "/app/lag.py"]
+        env:
+        - {name: GROUPS_TO_WATCH, value: "clicklens-forwarder"}
+        - name: CLICKLENS_TOKEN
+          valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 768Mi}}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+        volumeMounts:
+        - {name: app, mountPath: /app}
+        - {name: ca, mountPath: /ca}
+        - {name: u, mountPath: /u}
+      volumes:
+      - {name: app, configMap: {name: kafka-lag}}
+      - {name: ca, secret: {secretName: kc-aks00001-cluster-ca-cert}}
+      - {name: u, secret: {secretName: clicklens-forwarder}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-lag-to-clicklens, namespace: kc-aks00001}
+spec:
+  podSelector: {matchLabels: {app: kafka-lag}}
+  policyTypes: [Egress]
+  egress:
+  - to: [{ipBlock: {cidr: 10.224.0.10/32}}]
+    ports: [{port: 4318, protocol: TCP}]

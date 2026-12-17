@@ -7,7 +7,7 @@
  ],
  "timezone": "browser",
  "schemaVersion": 39,
- "version": 3,
+ "version": 4,
  "time": {
   "from": "now-3h",
   "to": "now"
@@ -685,6 +685,220 @@
     "defaults": {
      "unit": "bytes"
     },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 200,
+   "title": "Consumer lag (group clicklens-forwarder: the collector that feeds ClickLens)",
+   "type": "row",
+   "gridPos": {
+    "x": 0,
+    "y": 57,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": []
+  },
+  {
+   "id": 201,
+   "title": "Consumer lag by topic (messages behind)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 58,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, topic, sum(lag) AS lag FROM (SELECT toStartOfInterval(TimeUnix, INTERVAL 30 SECOND) AS time, Attributes['topic'] AS topic, Attributes['partition'] AS part, avg(Value) AS lag FROM default.otel_metrics_gauge WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_consumergroup_lag' GROUP BY time, topic, part) GROUP BY time, topic ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 202,
+   "title": "Messages consumed per second (committed offset progress)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 58,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "timeseries",
+     "format": 0,
+     "rawSql": "SELECT time, topic, greatest(sum(delta),0)/30 AS consumed FROM (SELECT time, topic, part, v - lagInFrame(v,1,v) OVER (PARTITION BY topic, part ORDER BY time) AS delta FROM (SELECT toStartOfInterval(TimeUnix, INTERVAL 30 SECOND) AS time, Attributes['topic'] AS topic, Attributes['partition'] AS part, max(Value) AS v FROM default.otel_metrics_gauge WHERE $__timeFilter(TimeUnix) AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_consumergroup_current_offset' GROUP BY time, topic, part)) GROUP BY time, topic ORDER BY time"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops"
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ]
+  },
+  {
+   "id": 203,
+   "title": "Current lag",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 66,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT sum(v) AS lag FROM (SELECT argMax(Value, TimeUnix) AS v FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 2 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_consumergroup_lag' GROUP BY Attributes['topic'], Attributes['partition'])"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1000
+       },
+       {
+        "color": "red",
+        "value": 10000
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 204,
+   "title": "Worst partition lag",
+   "type": "stat",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 66,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT max(v) AS worst_partition_lag FROM (SELECT argMax(Value, TimeUnix) AS v FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 2 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_consumergroup_lag' GROUP BY Attributes['topic'], Attributes['partition'])"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "options": {}
+  },
+  {
+   "id": 205,
+   "title": "Lag by partition (latest)",
+   "type": "table",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "clicklens-default"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 66,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "clicklens-default"
+     },
+     "editorType": "sql",
+     "queryType": "table",
+     "format": 1,
+     "rawSql": "SELECT Attributes['group'] AS consumer_group, Attributes['topic'] AS topic, toUInt32(Attributes['partition']) AS partition, argMax(Value, TimeUnix) AS lag FROM default.otel_metrics_gauge WHERE TimeUnix > now() - INTERVAL 2 MINUTE AND ResourceAttributes['kafka.cluster']='kc-aks00001' AND MetricName='kafka_consumergroup_lag' GROUP BY consumer_group, topic, partition ORDER BY topic, partition"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
     "overrides": []
    },
    "options": {}
