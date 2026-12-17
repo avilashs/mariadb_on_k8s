@@ -1,0 +1,60 @@
+# TEMPORARY sample backfill of topic tiered (own consumer group, earliest offset). Scale to 0 when enough has landed.
+# OpenTelemetry Collector for the streamcell-aks cluster: reads Kafka, forwards OTLP to the ClickLens gateway through the
+# private endpoint (10.224.0.10 in the streamcell VNet). Reads topic `tiered` (OTLP JSON) of the Strimzi cluster kc-aks00001.
+#
+# Create the token secret (value never goes in a file):
+#   TOKEN=$(kubectl --context dbaas-aks -n clicklens get secret clicklens-tokens -o jsonpath='{.data.CLICKLENS_TOKEN_DEFAULT}' | base64 -d)
+#   kubectl --context <streamcell> -n kc-aks00001 create secret generic clicklens-token --from-literal=token="$TOKEN"
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: kafka-backfill, namespace: kc-aks00001}
+data:
+  config.yaml: |
+    receivers:
+      kafka:
+        brokers: ["kc-aks00001-kafka-bootstrap.kc-aks00001.svc:9093"]
+        group_id: clicklens-backfill
+        initial_offset: earliest
+        logs: {topic: tiered, encoding: otlp_json}
+        tls:                                      # mutual TLS as KafkaUser clicklens-forwarder (read on topic "tiered" only)
+          ca_file: /kafka/ca/ca.crt
+          cert_file: /kafka/client/user.crt
+          key_file: /kafka/client/user.key
+    processors:
+      resource: {attributes: [{key: backfill.source, value: tiered, action: upsert}]}
+      batch: {timeout: 5s}
+    exporters:
+      otlphttp:
+        endpoint: http://10.224.0.10:4318
+        headers: {Authorization: "Bearer ${env:CLICKLENS_TOKEN}"}
+        retry_on_failure: {enabled: true}
+    service:
+      pipelines:
+        logs: {receivers: [kafka], processors: [resource, batch], exporters: [otlphttp]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: kafka-backfill, namespace: kc-aks00001}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kafka-backfill}}
+  template:
+    metadata: {labels: {app: kafka-backfill}}
+    spec:
+      containers:
+      - name: otelcol
+        image: otel/opentelemetry-collector-contrib:0.145.0
+        args: ["--config=/etc/otelcol/config.yaml"]
+        env:
+        - name: CLICKLENS_TOKEN
+          valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
+        volumeMounts:
+        - {name: cfg, mountPath: /etc/otelcol}
+        - {name: ca, mountPath: /kafka/ca}
+        - {name: client, mountPath: /kafka/client}
+      volumes:
+      - {name: cfg, configMap: {name: kafka-backfill}}
+      - {name: ca, secret: {secretName: kc-aks00001-cluster-ca-cert}}
+      - {name: client, secret: {secretName: clicklens-forwarder}}
+# Runs in kc-aks00001 because the broker NetworkPolicies only admit that namespace. It mounts the KafkaUser secret and the cluster CA directly.
