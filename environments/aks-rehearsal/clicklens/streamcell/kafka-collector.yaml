@@ -14,8 +14,8 @@ data:
         brokers: ["kc-aks00001-kafka-bootstrap.kc-aks00001.svc:9093"]
         group_id: clicklens-forwarder
         initial_offset: latest
-        logs: {topic: tiered, encoding: otlp_json}
-        tls:                                      # mutual TLS as KafkaUser clicklens-forwarder (read on topic "tiered" only)
+        logs: {topics: [tiered, clicklens-otlp-test], encoding: otlp_json}
+        tls:                                      # mutual TLS as KafkaUser clicklens-forwarder (read on topics tiered and clicklens-otlp-test only)
           ca_file: /kafka/ca/ca.crt
           cert_file: /kafka/client/user.crt
           key_file: /kafka/client/user.key
@@ -56,3 +56,14 @@ spec:
       - {name: ca, secret: {secretName: kc-aks00001-cluster-ca-cert}}
       - {name: client, secret: {secretName: clicklens-forwarder}}
 # Runs in kc-aks00001 because the broker NetworkPolicies only admit that namespace. It mounts the KafkaUser secret and the cluster CA directly.
+---
+# The namespace has a default-deny egress policy: let only the collector reach the ClickLens private endpoint.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-collector-to-clicklens, namespace: kc-aks00001}
+spec:
+  podSelector: {matchLabels: {app: kafka-collector}}
+  policyTypes: [Egress]
+  egress:
+  - to: [{ipBlock: {cidr: 10.224.0.10/32}}]
+    ports: [{port: 4318, protocol: TCP}]
