@@ -1,0 +1,6 @@
+# Basalt's control plane: the API and the worker as static Go binaries, nothing else. The Deployment picks the binary
+# with `command`.
+FROM scratch
+COPY basalt-api basalt-worker /
+USER 65532:65532
+ENTRYPOINT ["/basalt-api"]

@@ -1,0 +1,10 @@
+# The state database of Basalt, the ClickHouse service (hack/basalt-up.sh): a small PostgreSQL instance of its own.
+name: basalt-db
+engine: postgres
+size: small
+replicas: 1
+nodeClass: aks-pv2
+access:
+  databases:
+    - name: basalt
+      owner: basalt

@@ -1,0 +1,40 @@
+suite: basalt
+templates:
+  - templates/control.yaml
+  - templates/cell.yaml
+release:
+  namespace: basalt-system
+values:
+  - ../ci/default.yaml
+tests:
+  - it: runs the API and the worker in one pod that shares the secret volume
+    template: templates/control.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].name", value: api}
+      - equal: {path: "spec.template.spec.containers[1].name", value: worker}
+      - equal: {path: "spec.template.spec.nodeSelector", value: {basalt.io/pool: control}}
+  - it: gives the cell no shared-tier capacity (AKS has no gVisor) and the dedicated nodes it was given
+    template: templates/control.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set: {dedicatedNodes: 2}
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: BASALT_CELL_SHARED_PODS, value: "0"}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: BASALT_CELL_DEDICATED_NODES, value: "2"}
+  - it: reads the database DSN and tokens from a Secret
+    template: templates/control.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].envFrom[0].secretRef.name", value: basalt-control}
+  - it: runs the agent in the node-pool mode and with the pull secret
+    template: templates/cell.yaml
+    documentIndex: 3
+    asserts:
+      - equal: {path: "spec.template.spec.imagePullSecrets[0].name", value: dbaas-registry}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: BASALT_NODE_POOLS, value: kind}

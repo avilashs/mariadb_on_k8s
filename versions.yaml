@@ -94,3 +94,10 @@ oncallAgent:
   commit: 7f46034873dfc404e0ef867a6965cb2b831dc7fb
   python: "3.12"                  # the base image's Python, which the wheels are fetched for
 
+# Basalt, the ClickHouse service (https://github.com/avilashs/clickhouse_as_service): control plane (API, worker) and the
+# cell's agent and auditor, built from this commit by hack/build-basalt.sh. The ClickHouse server and operator versions
+# are the ones Basalt itself pins.
+basalt:
+  repository: https://github.com/avilashs/clickhouse_as_service
+  commit: 5c8b69633168c491d74bfb68b2b224567434b20e
+

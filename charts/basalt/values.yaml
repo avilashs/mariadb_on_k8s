@@ -1,0 +1,24 @@
+# Basalt on the database platform. The Secrets (database DSN, tokens) exist beforehand: hack/basalt-up.sh creates them.
+controlImage: dbaas/basalt-control:dev
+cellImage: dbaas/basalt-cell:dev
+temporalImage: docker.io/temporalio/temporal:1.10.2
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+cellId: cell1
+domain: db.example.com          # clusters are <id>.<cell>.<domain>
+# Basalt's agent takes dedicated nodes from the nodes labelled basalt.io/pool=free ("kind" is the name of that mode,
+# whatever the cloud is). The control plane runs on nodes labelled basalt.io/pool=control.
+nodePools: kind
+dedicatedNodes: 1               # how many free nodes the cell may hand out
+controlStorage: 2Gi
+storageClass: ""                # empty = the cluster's default
+
+secrets:
+  control: basalt-control        # keys: BASALT_PG_DSN, BASALT_API_TOKENS, BASALT_CELL_AGENT_TOKEN
+  agent: basalt-agent            # keys: token, controlPlaneUrl
+
+resources:
+  api: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+  worker: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+  temporal: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 768Mi}}

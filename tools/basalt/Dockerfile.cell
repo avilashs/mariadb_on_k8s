@@ -1,0 +1,5 @@
+# Basalt's cell: the agent and the placement auditor as static Go binaries, nothing else.
+FROM scratch
+COPY basalt-agent basalt-audit /
+USER 65532:65532
+ENTRYPOINT ["/basalt-agent"]

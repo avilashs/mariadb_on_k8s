@@ -1,0 +1,6 @@
+apiVersion: v2
+name: basalt
+description: "Basalt, the ClickHouse service (avilashs/clickhouse_as_service): control plane, cell agent and placement auditor. The operator, gateway and policies are installed by hack/basalt-up.sh"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,112 @@
+# Temporal (the development server with a persistent SQLite file: single node, no HA; it is what Basalt's own
+# development setup uses) and the control plane (API and worker in one Pod, sharing the secret store on one volume).
+apiVersion: v1
+kind: Service
+metadata: {name: temporal, namespace: {{ .Release.Namespace }}}
+spec:
+  clusterIP: None
+  selector: {app: temporal}
+  ports: [{name: grpc, port: 7233}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: temporal, namespace: {{ .Release.Namespace }}, labels: {app: temporal}}
+spec:
+  serviceName: temporal
+  replicas: 1
+  selector: {matchLabels: {app: temporal}}
+  template:
+    metadata: {labels: {app: temporal}}
+    spec:
+      nodeSelector: {basalt.io/pool: control}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: temporal
+          image: {{ .Values.temporalImage }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["server", "start-dev", "--headless", "--ip", "0.0.0.0", "--port", "7233", "--db-filename", "/data/temporal.db", "--log-level", "warn"]
+          ports: [{containerPort: 7233, name: grpc}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          readinessProbe: {tcpSocket: {port: grpc}, periodSeconds: 5}
+          resources: {{- toYaml .Values.resources.temporal | nindent 12 }}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- if .Values.storageClass }}
+        storageClassName: {{ .Values.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: basalt-secrets, namespace: {{ .Release.Namespace }}}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.storageClass }}
+  storageClassName: {{ .Values.storageClass }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.controlStorage }}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: basalt-control, namespace: {{ .Release.Namespace }}}
+spec:
+  selector: {app: basalt-control}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: basalt-control, namespace: {{ .Release.Namespace }}, labels: {app: basalt-control}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: basalt-control}}
+  template:
+    metadata: {labels: {app: basalt-control}}
+    spec:
+      nodeSelector: {basalt.io/pool: control}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        {{- range $name, $bin := dict "api" "/basalt-api" "worker" "/basalt-worker" }}
+        - name: {{ $name }}
+          image: {{ $.Values.controlImage }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          command: [{{ $bin }}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            - {name: BASALT_TEMPORAL, value: "temporal.{{ $.Release.Namespace }}.svc:7233"}
+            - {name: BASALT_SECRETS_DIR, value: /secrets}
+            - {name: BASALT_LISTEN, value: "0.0.0.0:8080"}
+            - {name: BASALT_CELL_ID, value: {{ $.Values.cellId | quote }}}
+            - {name: BASALT_DOMAIN, value: {{ $.Values.domain | quote }}}
+            - {name: BASALT_CELL_PROFILE, value: local}
+            - {name: BASALT_CELL_SHARED_MILLICPU, value: "0"}
+            - {name: BASALT_CELL_SHARED_MEMORY, value: "0"}
+            - {name: BASALT_CELL_SHARED_PODS, value: "0"}
+            - {name: BASALT_CELL_DEDICATED_NODES, value: {{ $.Values.dedicatedNodes | quote }}}
+          envFrom:
+            - secretRef: {name: {{ $.Values.secrets.control }}}
+          {{- if eq $name "api" }}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          {{- end }}
+          resources: {{- toYaml (index $.Values.resources $name) | nindent 12 }}
+          volumeMounts: [{name: secrets, mountPath: /secrets}]
+        {{- end }}
+      volumes:
+        - name: secrets
+          persistentVolumeClaim: {claimName: basalt-secrets}

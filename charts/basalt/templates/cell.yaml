@@ -1,0 +1,143 @@
+# The cell's agent and placement auditor: Basalt's own manifests (deploy/cell/agent, deploy/cell/audit) with the image,
+# namespace, pull secrets and node-pool mode as values.
+# Basalt cell agent. The Secret basalt-agent (keys: token, controlPlaneUrl) is created by
+# hack/cell-up.sh or by cell provisioning.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: basalt-agent, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: basalt-agent}
+rules:
+# M1 grants cluster-wide rights on the kinds it manages; M3 narrows secrets access to
+# basalt-managed namespaces with per-namespace RoleBindings (docs/m1-report.md, limitations).
+- apiGroups: [""]
+  resources: [namespaces]
+  verbs: [get, list, watch, create, patch, update, delete]
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, list, create, patch, update, delete]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch]
+# local cells: claim and release free nodes for dedicated clusters (cloud cells render
+# Karpenter NodePools instead)
+- apiGroups: [""]
+  resources: [nodes]
+  verbs: [get, list, watch, patch, update]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, create, patch, update, delete]
+- apiGroups: [policy]
+  resources: [poddisruptionbudgets]
+  verbs: [get, list, create, patch, update, delete]
+- apiGroups: [clickhouse.altinity.com]
+  resources: [clickhouseinstallations]
+  verbs: [get, list, watch, create, patch, update, delete]
+- apiGroups: [clickhouse-keeper.altinity.com]
+  resources: [clickhousekeeperinstallations]
+  verbs: [get, list, watch, create, patch, update, delete]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [tlsroutes]
+  verbs: [get, list, create, patch, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: basalt-agent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: basalt-agent}
+subjects: [{kind: ServiceAccount, name: basalt-agent, namespace: {{ .Release.Namespace }}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: basalt-agent, namespace: {{ .Release.Namespace }}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: basalt-agent}}
+  template:
+    metadata: {labels: {app: basalt-agent}}
+    spec:
+      serviceAccountName: basalt-agent
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+{{- range . }}
+      - name: {{ . }}
+{{- end }}
+{{- end }}
+      nodeSelector: {basalt.io/pool: control}
+      tolerations: [{key: basalt.io/pool, operator: Equal, value: control, effect: NoSchedule}]
+      automountServiceAccountToken: true
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: agent
+        image: {{ .Values.cellImage }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        env:
+        - {name: BASALT_CELL_ID, value: {{ .Values.cellId | quote }}}
+        - {name: BASALT_NODE_POOLS, value: {{ .Values.nodePools | quote }}}
+        - name: BASALT_CONTROL_PLANE_URL
+          valueFrom: {secretKeyRef: {name: {{ .Values.secrets.agent }}, key: controlPlaneUrl}}
+        - name: BASALT_CELL_AGENT_TOKEN
+          valueFrom: {secretKeyRef: {name: {{ .Values.secrets.agent }}, key: token}}
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {memory: 256Mi}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+# Continuous placement audit (design §8.4): read-only, exports basalt_placement_violations.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: basalt-audit, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: basalt-audit}
+rules:
+- apiGroups: [""]
+  resources: [nodes, pods]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: basalt-audit}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: basalt-audit}
+subjects: [{kind: ServiceAccount, name: basalt-audit, namespace: {{ .Release.Namespace }}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: basalt-audit, namespace: {{ .Release.Namespace }}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: basalt-audit}}
+  template:
+    metadata:
+      labels: {app: basalt-audit}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "9102"}
+    spec:
+      serviceAccountName: basalt-audit
+{{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+{{- range . }}
+      - name: {{ . }}
+{{- end }}
+{{- end }}
+      nodeSelector: {basalt.io/pool: control}
+      tolerations: [{key: basalt.io/pool, operator: Equal, value: control, effect: NoSchedule}]
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: audit
+        image: {{ .Values.cellImage }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        command: [/basalt-audit, --listen=:9102, --interval=30s, --grace=30m, --sandbox=gvisor]
+        ports: [{name: metrics, containerPort: 9102}]
+        readinessProbe: {httpGet: {path: /healthz, port: metrics}}
+        resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 128Mi}}
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: basalt-audit, namespace: {{ .Release.Namespace }}}
+spec:
+  selector: {app: basalt-audit}
+  ports: [{name: metrics, port: 9102, targetPort: metrics}]
