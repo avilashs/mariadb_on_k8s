@@ -271,7 +271,8 @@ func TestClickHouseGoesThroughBasalt(t *testing.T) {
 			_, _ = b.ReadFrom(r.Body)
 			gotBody = b.String()
 			w.WriteHeader(202)
-			_, _ = w.Write([]byte(`{"id":"cl_123","name":"events","state":"CREATING"}`))
+			// Basalt answers with an Operation: its own id, and the cluster's in clusterId.
+			_, _ = w.Write([]byte(`{"id":"op_77","clusterId":"cl_123","kind":"CREATE_CLUSTER","state":"PENDING"}`))
 		case r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/initialCredentials"):
 			_, _ = w.Write([]byte(`{"username":"admin","password":"chpw"}`))
 		case r.Method == "GET":

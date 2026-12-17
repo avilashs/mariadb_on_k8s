@@ -38,3 +38,10 @@ tests:
       - contains:
           path: "spec.template.spec.containers[0].env"
           content: {name: BASALT_NODE_POOLS, value: kind}
+  - it: gives the Temporal container a USER, as it runs under a numeric user with no passwd entry
+    template: templates/control.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: USER, value: temporal}

@@ -94,11 +94,18 @@ func (b *BasaltProvisioner) Create(ctx context.Context, in *Instance) error {
 			req["storageGiB"] = c.StorageGiB
 		}
 	}
-	var cl basaltCluster
-	if err := b.do(ctx, in.Project, http.MethodPost, "/v1/projects/"+in.Project+"/clusters", req, &cl); err != nil {
+	// Basalt answers 202 with an Operation: its id is the operation's, the cluster's is clusterId.
+	var op struct {
+		ID        string `json:"id"`
+		ClusterID string `json:"clusterId"`
+	}
+	if err := b.do(ctx, in.Project, http.MethodPost, "/v1/projects/"+in.Project+"/clusters", req, &op); err != nil {
 		return err
 	}
-	in.ExternalID = cl.ID
+	if op.ClusterID == "" {
+		return fmt.Errorf("basalt did not return the cluster id (operation %s)", op.ID)
+	}
+	in.ExternalID = op.ClusterID
 	return nil
 }
 

@@ -32,6 +32,8 @@ spec:
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           args: ["server", "start-dev", "--headless", "--ip", "0.0.0.0", "--port", "7233", "--db-filename", "/data/temporal.db", "--log-level", "warn"]
           ports: [{containerPort: 7233, name: grpc}]
+          # The server asks the OS who it runs as; a numeric user with no passwd entry needs $USER.
+          env: [{name: USER, value: temporal}, {name: HOME, value: /tmp}]
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           readinessProbe: {tcpSocket: {port: grpc}, periodSeconds: 5}
           resources: {{- toYaml .Values.resources.temporal | nindent 12 }}
